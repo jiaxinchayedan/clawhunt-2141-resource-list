@@ -197,14 +197,15 @@ bash scripts/verify_all.sh
 | `test_member_header_requires_valid_signature` | 未签名/伪造签名的会员头返回 401 |
 | `test_keyword_matches_title_and_summary` | 关键词分别命中标题与 60 字摘要；第 61 字之后不匹配；掩码号码不可被检索 |
 | `test_contact_scrubbing_covers_formatted_numbers_and_qq` | 带分隔符手机号、QQ、邮箱、微信号均被掩码 |
+| `test_legacy_0001_upgrade_scrubs_title_tags_and_summary` | 旧 0001 库带原始联系方式升级到 0002 后，标题/标签/摘要均被脱敏（真实建库+迁移） |
 | `test_keyword_wildcards_are_escaped` | `%`/`_` 按字面量处理，不退化为全表匹配 |
 
 ### 验证记录（2026-12-03，本机真实执行）
 
 ```
 $ pytest -q
-......................                                                   [100%]
-22 passed in 0.83s
+.......................                                                  [100%]
+23 passed in 2.13s
 ```
 
 ```

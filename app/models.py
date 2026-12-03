@@ -86,6 +86,10 @@ class Resource(Base, TimestampMixin):
             "status IN ('published', 'pending_review', 'offline')",
             name="ck_resources_status",
         ),
+        CheckConstraint(
+            "summary_masked <> '' AND length(summary_masked) <= 60",
+            name="ck_resources_summary_masked",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
