@@ -157,7 +157,8 @@ def seed() -> dict:
                  tags=["渠道"], publisher=e1, minutes_ago=60, views=200,
                  views_7d=380),
             _res(8, type_="supply", category="其他", title="园区食堂招商",
-                 description="园区食堂档口招商，面向团餐与轻食品牌。",
+                 description=("园区食堂档口招商，面向团餐与轻食品牌。本段用于验证关键词只匹配摘要前六十个字符。"
+                              "为凑足长度再补充一句与业务无关的说明文字。隐藏词出现在这里。"),
                  tags=["其他"], publisher=e4, minutes_ago=70, views=10),
             _res(9, type_="demand", category="技术", title="寻求AI质检合作",
                  description="寻求AI质检算法团队合作，场景为精密零件表面检测。",

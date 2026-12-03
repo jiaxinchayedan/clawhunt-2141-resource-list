@@ -118,8 +118,8 @@ def upgrade() -> None:
         "CREATE INDEX ix_resources_title_trgm ON resources USING gin (title gin_trgm_ops)"
     )
     op.execute(
-        "CREATE INDEX ix_resources_description_trgm ON resources "
-        "USING gin (description gin_trgm_ops)"
+        "CREATE INDEX ix_resources_summary_trgm ON resources "
+        "USING gin (left(description, 60) gin_trgm_ops)"
     )
     # Tag overlap for industry_tags and match sort.
     op.execute("CREATE INDEX ix_resources_tags_gin ON resources USING gin (tags)")
@@ -127,7 +127,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP INDEX IF EXISTS ix_resources_tags_gin")
-    op.execute("DROP INDEX IF EXISTS ix_resources_description_trgm")
+    op.execute("DROP INDEX IF EXISTS ix_resources_summary_trgm")
     op.execute("DROP INDEX IF EXISTS ix_resources_title_trgm")
     op.execute("DROP INDEX IF EXISTS ix_enterprises_street")
     op.execute("DROP INDEX IF EXISTS ix_resources_publisher")

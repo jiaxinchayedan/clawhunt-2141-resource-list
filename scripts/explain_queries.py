@@ -33,7 +33,7 @@ QUERIES = {
     "keyword": f"""
         SELECT r.id FROM resources r JOIN enterprises e ON e.id = r.publisher_id
         WHERE {VISIBILITY}
-          AND (r.title ILIKE '%质检%' OR r.description ILIKE '%质检%')
+          AND (r.title ILIKE '%质检%' OR left(r.description, 60) ILIKE '%质检%')
         ORDER BY r.published_at DESC, r.id DESC LIMIT 21
     """,
     "keyword_title_trgm": """

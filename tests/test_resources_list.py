@@ -10,6 +10,7 @@ Plus pagination and parameter boundaries promised in the proposal.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import uuid
@@ -178,6 +179,7 @@ def test_response_field_whitelist(client, seed):
         assert set(item.keys()) == EXPECTED_ITEM_KEYS
         assert set(item["publisher"].keys()) == EXPECTED_PUBLISHER_KEYS
         assert len(item["summary"]) <= 60
+        assert "�" not in item["summary"]
         assert "description" not in item
         assert not any(
             bad in key.lower()
@@ -301,6 +303,22 @@ def test_cursor_sort_mismatch(client):
     assert resp.status_code == 400
     assert resp.json()["error"]["code"] == "INVALID_CURSOR"
 
+    # Structurally valid JSON but wrong key type / uuid must be rejected, not
+    # interpolated into SQL.
+    for payload in (
+        {"s": "latest", "k": "not-a-date", "p": None, "i": rid(1)},
+        {"s": "latest", "k": "2026-01-01T00:00:00+00:00", "p": None, "i": "../../etc"},
+        {"s": "unknown", "k": "x", "p": None, "i": rid(1)},
+    ):
+        token = base64.urlsafe_b64encode(
+            json.dumps(payload).encode("utf-8")
+        ).decode("ascii").rstrip("=")
+        resp = client.get(
+            "/api/mini/resources", params={"sort": "latest", "limit": 2, "cursor": token}
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"]["code"] in {"INVALID_CURSOR", "CURSOR_SORT_MISMATCH"}
+
 
 def test_parameter_validation(client):
     cases = [
@@ -318,12 +336,16 @@ def test_parameter_validation(client):
         assert resp.json()["error"]["code"] == "VALIDATION_ERROR", params
 
 
-def test_keyword_matches_title_and_description(client):
+def test_keyword_matches_title_and_summary(client):
     resp = client.get("/api/mini/resources", params={"keyword": "基金", "limit": 20})
     assert set(ids(resp)) == {rid(2)}  # title hit
 
     resp = client.get("/api/mini/resources", params={"keyword": "嵌入式", "limit": 20})
-    assert set(ids(resp)) == {rid(5)}  # description hit
+    assert set(ids(resp)) == {rid(5)}  # summary hit (within first 60 chars)
+
+    # A term that only appears after character 60 must NOT match.
+    resp = client.get("/api/mini/resources", params={"keyword": "隐藏词", "limit": 20})
+    assert resp.json()["items"] == []
 
 
 def test_keyword_wildcards_are_escaped(client):

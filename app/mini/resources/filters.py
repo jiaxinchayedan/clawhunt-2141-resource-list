@@ -6,7 +6,7 @@ import enum
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import Select, cast, or_
+from sqlalchemy import Select, cast, func, or_
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.types import Text
 
@@ -74,10 +74,13 @@ def apply_filters(stmt: Select, filters: ResourceFilters) -> Select:
             .replace("_", "\\_")
         )
         pattern = f"%{escaped}%"
+        # Keyword matches title and the 60-character summary only, never the
+        # full description (the summary is the first 60 characters).
+        summary_expr = func.left(Resource.description, 60)
         stmt = stmt.where(
             or_(
                 Resource.title.ilike(pattern, escape="\\"),
-                Resource.description.ilike(pattern, escape="\\"),
+                summary_expr.ilike(pattern, escape="\\"),
             )
         )
 

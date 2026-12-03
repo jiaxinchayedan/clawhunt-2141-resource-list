@@ -30,14 +30,14 @@
 
 | 场景 | P50 (ms) | P95 (ms) | P99 (ms) | 最大 (ms) | 吞吐 (req/s) | 错误率 |
 |---|---:|---:|---:|---:|---:|---:|
-| latest（主场景） | 54.7 | **94.5** | 135.8 | 308.3 | 687.0 | 0% |
-| hot（近 7 天浏览） | 55.0 | 106.5 | 144.4 | 198.2 | 643.8 | 0% |
-| keyword | 54.5 | 122.2 | 199.0 | 286.1 | 609.2 | 0% |
-| match | 68.4 | 178.1 | 547.3 | 687.4 | 446.1 | 0% |
+| latest（主场景） | 55.3 | **91.3** | 126.6 | 167.6 | 711.1 | 0% |
+| hot（近 7 天浏览） | 53.6 | 95.3 | 141.4 | 162.8 | 671.0 | 0% |
+| keyword | 54.2 | 130.9 | 212.0 | 366.3 | 601.4 | 0% |
+| match | 69.9 | 197.3 | 358.6 | 550.3 | 422.6 | 0% |
 
-**结论：主场景 P95 = 94.5 ms，满足 P95 < 300 ms。**
+**结论：主场景 P95 = 91.3 ms，满足 P95 < 300 ms。**
 
-同一配置的先前一轮：latest P95 = 188.9 ms、hot = 98.0 ms、keyword = 115.5 ms、match = 198.3 ms。两轮 latest 差异较大（94.5 vs 188.9 ms），主要来自同机压测时的 CPU 竞争，属环境波动；两轮均满足 300 ms 门槛。
+同一配置的先前一轮：latest P95 = 167.8 ms、hot = 111.3 ms、keyword = 140.2 ms、match = 171.5 ms。两轮 latest 差异较大（91.3 vs 167.8 ms），主要来自同机压测时的 CPU 竞争，属环境波动；两轮均满足 300 ms 门槛。
 
 ## 无索引基线对比
 
@@ -46,24 +46,24 @@
 | 配置 | P50 (ms) | P95 (ms) | P99 (ms) | 吞吐 (req/s) |
 |---|---:|---:|---:|---:|
 | 无业务索引 | 53.2 | 108.3 | 158.8 | 596.1 |
-| 索引齐全（最终轮） | 54.7 | 94.5 | 135.8 | 687.0 |
-| 索引齐全（先前一轮） | 49.7 | 188.9 | 973.0 | 551.2 |
+| 索引齐全（最终轮） | 55.3 | 91.3 | 126.6 | 711.1 |
+| 索引齐全（先前一轮） | 54.2 | 167.8 | 504.8 | 550.0 |
 
-**解读：** 在 2,000 行数据量下，索引对端到端延迟的贡献落在测量噪声内（无索引 108.3 ms 与索引 94.5/188.9 ms 交错），不能据此声称「索引把接口提速了」。索引的价值在于数据增长后的可用访问路径；EXPLAIN 证明这些路径能够被规划器使用（见下节）。这一结论按实测如实记录。
+**解读：** 在 2,000 行数据量下，索引对端到端延迟的贡献落在测量噪声内（无索引 108.3 ms 与索引 91.3/167.8 ms 交错），不能据此声称「索引把接口提速了」。索引的价值在于数据增长后的可用访问路径；EXPLAIN 证明这些路径能够被规划器使用（见下节）。这一结论按实测如实记录。
 
 ## EXPLAIN 证据
 
 完整输出见 [`explain.txt`](explain.txt)。
 
-- `latest` 默认计划：`Seq Scan on resources (rows=1842)`，Execution Time 1.33 ms。
+- `latest` 默认计划：`Seq Scan on resources (rows=1842)`，Execution Time 1.22 ms。
   2,000 行时全表扫描成本更低，规划器选择顺序扫描是合理的。
-- `latest` 设置 `enable_seqscan=off` 后：`Bitmap Index Scan on ix_resources_visibility_hot`，Execution Time 1.15 ms。
+- `latest` 设置 `enable_seqscan=off` 后：`Bitmap Index Scan on ix_resources_visibility_hot`，Execution Time 1.07 ms。
   说明 `(status, expire_at, views_7d DESC, id DESC)` 索引路径可用。
-- `hot` 默认计划：`Sort Key: r.views_7d DESC, r.id DESC`，Execution Time 0.90 ms，排序键与接口口径一致。
+- `hot` 默认计划：`Sort Key: r.views_7d DESC, r.id DESC`，Execution Time 1.13 ms，排序键与接口口径一致。
 - 标题关键词 `ILIKE '%资源 0001%'`：默认计划即为
   `Bitmap Heap Scan on resources` → `Bitmap Index Scan on ix_resources_title_trgm`，
-  命中 1 行，Execution Time 0.45 ms。说明 `pg_trgm` GIN 索引在选择性足够的查询上会被规划器直接选中。
-- `match` 默认计划 Execution Time 3.55 ms；该场景使用相关子查询统计标签重合数，是四个场景中成本最高的，符合 P95 最高的观测。
+  命中 1 行，Execution Time 0.33 ms。说明 `pg_trgm` GIN 索引在选择性足够的查询上会被规划器直接选中。
+- `match` 默认计划 Execution Time 3.00 ms；该场景使用相关子查询统计标签重合数，是四个场景中成本最高的，符合 P95 最高的观测。
 
 ## 已知边界
 

@@ -72,7 +72,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 | `category` | 可重复 | 8 个枚举：渠道、资金、技术、人才、场地、政策、服务、其他；多选为并集 |
 | `industry_tags` | 可重复，最多 5 个 | 与资源标签有交集即命中 |
 | `street_codes` | 可重复，最多 10 个 | 按发布企业所在街道筛选 |
-| `keyword` | 字符串，2–30 字 | `ILIKE` 匹配标题或摘要（`pg_trgm` GIN 索引） |
+| `keyword` | 字符串，2–30 字 | `ILIKE` 匹配标题或前 60 字摘要（不匹配描述全文；`pg_trgm` GIN 索引） |
 | `enterprise_id` | UUID | 只看某家企业的在架资源 |
 | `sort` | `latest` / `hot` / `match` | `latest` 发布时间倒序；`hot` 近 7 天浏览数（`views_7d`）倒序；`match` 仅已认证会员可用，游客/未认证回退 `latest` |
 | `cursor` | 字符串 | 上一页返回的 `next_cursor`；与本次实际生效的 `sort` 不一致时返回 400 `CURSOR_SORT_MISMATCH`（游客请求 `match` 回退 `latest` 时按 `latest` 校验） |
@@ -178,7 +178,7 @@ pytest -q
 | `test_cursor_sort_mismatch` | 换排序使用旧游标返回 400 |
 | `test_parameter_validation` | 关键词长度、标签数量、街道数量、枚举、UUID、limit |
 | `test_member_header_requires_valid_signature` | 未签名/伪造签名的会员头返回 401 |
-| `test_keyword_matches_title_and_description` | 关键词分别命中标题与描述 |
+| `test_keyword_matches_title_and_summary` | 关键词分别命中标题与 60 字摘要 |
 | `test_keyword_wildcards_are_escaped` | `%`/`_` 按字面量处理，不退化为全表匹配 |
 
 ### 验证记录（2026-12-03，本机真实执行）
@@ -186,7 +186,7 @@ pytest -q
 ```
 $ pytest -q
 ...........                                                              [100%]
-12 passed in 0.62s
+12 passed in 0.63s
 ```
 
 ```
@@ -202,11 +202,11 @@ exit code 0
 
 ```
 scenario        P50      P95      P99      max     err      rps
-latest        54.7     94.5    135.8    308.3   0.00%    687.0
-hot           55.0    106.5    144.4    198.2   0.00%    643.8
-keyword       54.5    122.2    199.0    286.1   0.00%    609.2
-match         68.4    178.1    547.3    687.4   0.00%    446.1
-PASS: primary P95 94.54 ms < 300 ms
+latest        55.3     91.3    126.6    167.6   0.00%    711.1
+hot           53.6     95.3    141.4    162.8   0.00%    671.0
+keyword       54.2    130.9    212.0    366.3   0.00%    601.4
+match         69.9    197.3    358.6    550.3   0.00%    422.6
+PASS: primary P95 91.34 ms < 300 ms
 ```
 
 压测的 `match` 场景需要在客户端与服务端使用相同的 `MEMBER_AUTH_SECRET`（脚本据此生成会员签名）。
