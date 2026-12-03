@@ -1,0 +1,26 @@
+{
+  "generated_at": "2026-12-03T01:42:52.898488+00:00",
+  "base_url": "http://127.0.0.1:8014",
+  "warmup": 50,
+  "results": [
+    {
+      "scenario": "latest",
+      "params": {
+        "sort": "latest",
+        "limit": 20
+      },
+      "requests": 1000,
+      "concurrency": 50,
+      "p50_ms": 54.18,
+      "p95_ms": 137.37,
+      "p99_ms": 245.2,
+      "max_ms": 322.75,
+      "mean_ms": 65.61,
+      "throughput_rps": 592.45,
+      "error_rate": 0.0,
+      "status_counts": {
+        "200": 1000
+      }
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+"""GET /api/mini/resources — resource-hall list for the WeChat mini program."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Query
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.errors import ApiError
+from app.mini.resources.cursor import CursorError, decode_cursor
+from app.mini.resources.filters import Category, ResourceFilters, ResourceType, SortKey
+from app.mini.resources.schemas import (
+    PublisherBrief,
+    ResourceListItem,
+    ResourceListMeta,
+    ResourceListResponse,
+)
+from app.mini.resources.summary import build_summary
+from app.mini.resources.query_service import (
+    ResourceQueryService,
+    StubResourceQueryService,
+)
+from app.models import Enterprise, Member
+
+router = APIRouter(prefix="/api/mini", tags=["mini-resources"])
+
+
+def get_member(
+    db: Annotated[Session, Depends(get_db)],
+    x_member_id: Annotated[str | None, Header(alias="X-Member-Id")] = None,
+) -> Member | None:
+    """Resolve the caller. No header means guest traffic from the mini program."""
+    if not x_member_id:
+        return None
+    try:
+        member_id = uuid.UUID(x_member_id)
+    except ValueError as exc:
+        raise ApiError(401, "INVALID_MEMBER", "会员标识无效") from exc
+    member = db.get(Member, member_id)
+    if member is None:
+        raise ApiError(401, "INVALID_MEMBER", "会员不存在")
+    return member
+
+
+def get_query_service(db: Annotated[Session, Depends(get_db)]) -> ResourceQueryService:
+    # Swap point: return the resource-matching module's implementation here.
+    return StubResourceQueryService(db)
+
+
+@router.get("/resources", response_model=ResourceListResponse)
+def list_resources(
+    query: Annotated[ResourceQueryService, Depends(get_query_service)],
+    db: Annotated[Session, Depends(get_db)],
+    member: Annotated[Member | None, Depends(get_member)],
+    type: Annotated[ResourceType | None, Query()] = None,
+    category: Annotated[list[Category] | None, Query()] = None,
+    industry_tags: Annotated[list[str] | None, Query()] = None,
+    street_codes: Annotated[list[str] | None, Query()] = None,
+    keyword: Annotated[str | None, Query()] = None,
+    enterprise_id: Annotated[uuid.UUID | None, Query()] = None,
+    sort: Annotated[SortKey, Query()] = SortKey.LATEST,
+    cursor: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=20)] = 10,
+) -> ResourceListResponse:
+    categories = category or []
+    tags = [t for t in (industry_tags or []) if t]
+    streets = [s for s in (street_codes or []) if s]
+
+    if len(tags) > 5:
+        raise ApiError(422, "VALIDATION_ERROR", "industry_tags 最多 5 个")
+    if len(streets) > 10:
+        raise ApiError(422, "VALIDATION_ERROR", "street_codes 最多 10 个")
+
+    if keyword is not None:
+        keyword = keyword.strip()
+        if not 2 <= len(keyword) <= 30:
+            raise ApiError(422, "VALIDATION_ERROR", "keyword 长度必须为 2–30 字")
+
+    filters = ResourceFilters(
+        type=type,
+        categories=categories,
+        industry_tags=tags,
+        street_codes=streets,
+        keyword=keyword or None,
+        enterprise_id=enterprise_id,
+    )
+
+    decoded = None
+    if cursor:
+        try:
+            decoded = decode_cursor(cursor, sort.value)
+        except CursorError as exc:
+            raise ApiError(400, exc.code, exc.message) from exc
+
+    member_tags: list[str] | None = None
+    if member is not None and member.verified and member.enterprise_id is not None:
+        enterprise = db.get(Enterprise, member.enterprise_id)
+        if enterprise is not None:
+            member_tags = list(enterprise.industry_tags or [])
+
+    rows, next_cursor, applied_sort = query.list_resources(
+        filters=filters,
+        sort=sort.value,
+        cursor=decoded,
+        limit=limit,
+        member_tags=member_tags,
+    )
+
+    items = [
+        ResourceListItem(
+            id=row.resource.id,
+            type=row.resource.type,
+            category=row.resource.category,
+            title=row.resource.title,
+            summary=build_summary(row.resource.description),
+            tags=list(row.resource.tags or []),
+            cover_url=row.resource.cover_url,
+            publisher=PublisherBrief(
+                id=row.publisher.id,
+                short_name=row.publisher.short_name,
+                logo_url=row.publisher.logo_url,
+                street_name=row.publisher.street_name,
+                verified=row.publisher.verified,
+            ),
+            view_count=row.resource.view_count,
+            published_at=row.resource.published_at,
+            expire_at=row.resource.expire_at,
+        )
+        for row in rows
+    ]
+
+    return ResourceListResponse(
+        items=items,
+        next_cursor=next_cursor,
+        meta=ResourceListMeta(
+            sort_requested=sort.value,
+            sort_applied=applied_sort,
+            limit=limit,
+            count=len(items),
+        ),
+    )

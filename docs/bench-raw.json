@@ -1,0 +1,83 @@
+{
+  "generated_at": "2026-12-03T01:43:13.576769+00:00",
+  "base_url": "http://127.0.0.1:8014",
+  "warmup": 50,
+  "results": [
+    {
+      "scenario": "latest",
+      "params": {
+        "sort": "latest",
+        "limit": 20
+      },
+      "requests": 1000,
+      "concurrency": 50,
+      "p50_ms": 59.37,
+      "p95_ms": 150.17,
+      "p99_ms": 235.57,
+      "max_ms": 450.2,
+      "mean_ms": 70.1,
+      "throughput_rps": 589.73,
+      "error_rate": 0.0,
+      "status_counts": {
+        "200": 1000
+      }
+    },
+    {
+      "scenario": "hot",
+      "params": {
+        "sort": "hot",
+        "limit": 20
+      },
+      "requests": 1000,
+      "concurrency": 50,
+      "p50_ms": 46.49,
+      "p95_ms": 137.18,
+      "p99_ms": 233.17,
+      "max_ms": 403.51,
+      "mean_ms": 58.14,
+      "throughput_rps": 507.63,
+      "error_rate": 0.0,
+      "status_counts": {
+        "200": 1000
+      }
+    },
+    {
+      "scenario": "keyword",
+      "params": {
+        "keyword": "质检",
+        "limit": 20
+      },
+      "requests": 1000,
+      "concurrency": 50,
+      "p50_ms": 55.02,
+      "p95_ms": 124.67,
+      "p99_ms": 218.23,
+      "max_ms": 320.52,
+      "mean_ms": 60.23,
+      "throughput_rps": 521.87,
+      "error_rate": 0.0,
+      "status_counts": {
+        "200": 1000
+      }
+    },
+    {
+      "scenario": "match",
+      "params": {
+        "sort": "match",
+        "limit": 20
+      },
+      "requests": 1000,
+      "concurrency": 50,
+      "p50_ms": 58.03,
+      "p95_ms": 261.68,
+      "p99_ms": 600.39,
+      "max_ms": 766.22,
+      "mean_ms": 89.14,
+      "throughput_rps": 384.15,
+      "error_rate": 0.0,
+      "status_counts": {
+        "200": 1000
+      }
+    }
+  ]
+}

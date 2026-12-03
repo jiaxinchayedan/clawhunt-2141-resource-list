@@ -1,0 +1,258 @@
+"""Acceptance tests for GET /api/mini/resources.
+
+Maps to the four customer criteria:
+  1. six filters + three sorts
+  2. unpublished / offline / expired / soft-deleted rows are excluded
+  3. response never carries the full description or contact details
+  4. (benchmark lives in scripts/bench_resources.py + docs/bench-report.md)
+Plus pagination and parameter boundaries promised in the proposal.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+
+EXPECTED_ITEM_KEYS = {
+    "id",
+    "type",
+    "category",
+    "title",
+    "summary",
+    "tags",
+    "cover_url",
+    "publisher",
+    "view_count",
+    "published_at",
+    "expire_at",
+}
+EXPECTED_PUBLISHER_KEYS = {
+    "id",
+    "short_name",
+    "logo_url",
+    "street_name",
+    "verified",
+}
+PHONE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+WECHAT = re.compile(r"(?:微信|wechat|wx)\s*[:：]?\s*[A-Za-z][-_A-Za-z0-9]{5,19}", re.I)
+
+
+def rid(n: int) -> str:
+    return str(uuid.UUID(int=1000 + n))
+
+
+def ids(resp) -> list[str]:
+    return [item["id"] for item in resp.json()["items"]]
+
+
+def test_six_filters(client, seed):
+    # type
+    resp = client.get("/api/mini/resources", params={"type": "supply", "limit": 20})
+    assert resp.status_code == 200
+    assert {i["type"] for i in resp.json()["items"]} == {"supply"}
+    assert set(ids(resp)) == {rid(i) for i in (1, 3, 4, 6, 8, 10, 12, 17)}
+
+    # category (multi-select union)
+    resp = client.get("/api/mini/resources", params={"category": "资金", "limit": 20})
+    assert set(ids(resp)) == {rid(2), rid(10)}
+
+    # industry_tags (overlap)
+    resp = client.get("/api/mini/resources", params={"industry_tags": "人才", "limit": 20})
+    assert set(ids(resp)) == {rid(1), rid(5), rid(12)}
+
+    # street_codes (publisher street)
+    resp = client.get(
+        "/api/mini/resources",
+        params={"street_codes": seed["enterprises"]["e2"].street_code, "limit": 20},
+    )
+    assert set(ids(resp)) == {rid(2), rid(10)}
+
+    # keyword (title or description), 2 chars minimum
+    resp = client.get("/api/mini/resources", params={"keyword": "质检", "limit": 20})
+    assert set(ids(resp)) == {rid(1), rid(9)}
+
+    # enterprise_id
+    resp = client.get(
+        "/api/mini/resources",
+        params={"enterprise_id": str(seed["enterprises"]["e3"].id), "limit": 20},
+    )
+    assert set(ids(resp)) == {rid(1), rid(5), rid(12)}
+
+    # combined filters
+    resp = client.get(
+        "/api/mini/resources", params={"type": "demand", "category": "资金", "limit": 20}
+    )
+    assert set(ids(resp)) == {rid(2)}
+
+
+def test_three_sorts(client, seed):
+    # latest: published_at desc
+    resp = client.get("/api/mini/resources", params={"sort": "latest", "limit": 3})
+    assert ids(resp) == [rid(1), rid(2), rid(3)]
+
+    # hot: view_count desc
+    resp = client.get("/api/mini/resources", params={"sort": "hot", "limit": 3})
+    assert ids(resp) == [rid(4), rid(2), rid(7)]
+
+    # match: tag overlap desc, then published_at desc
+    headers = {"X-Member-Id": seed["member_headers"]["verified_e3"]}
+    resp = client.get(
+        "/api/mini/resources", params={"sort": "match", "limit": 4}, headers=headers
+    )
+    assert resp.status_code == 200
+    assert resp.json()["meta"]["sort_applied"] == "match"
+    assert ids(resp) == [rid(1), rid(5), rid(9), rid(12)]
+
+    # guest asking for match falls back to latest
+    resp = client.get("/api/mini/resources", params={"sort": "match", "limit": 3})
+    assert resp.json()["meta"]["sort_requested"] == "match"
+    assert resp.json()["meta"]["sort_applied"] == "latest"
+    assert ids(resp) == [rid(1), rid(2), rid(3)]
+
+    # unverified member also falls back to latest
+    headers = {"X-Member-Id": seed["member_headers"]["unverified_e3"]}
+    resp = client.get(
+        "/api/mini/resources", params={"sort": "match", "limit": 3}, headers=headers
+    )
+    assert resp.json()["meta"]["sort_applied"] == "latest"
+
+    # verified member whose enterprise has no tags: match applies and all scores are 0
+    headers = {"X-Member-Id": seed["member_headers"]["verified_no_tags"]}
+    resp = client.get(
+        "/api/mini/resources", params={"sort": "match", "limit": 3}, headers=headers
+    )
+    assert resp.json()["meta"]["sort_applied"] == "match"
+    assert ids(resp) == [rid(1), rid(2), rid(3)]
+
+    # verified member without an enterprise: fallback to latest
+    headers = {"X-Member-Id": seed["member_headers"]["verified_no_ent"]}
+    resp = client.get(
+        "/api/mini/resources", params={"sort": "match", "limit": 3}, headers=headers
+    )
+    assert resp.json()["meta"]["sort_applied"] == "latest"
+
+
+def test_excludes_unpublished_expired_deleted(client, seed):
+    resp = client.get("/api/mini/resources", params={"limit": 20})
+    assert resp.status_code == 200
+    returned = set(ids(resp))
+    assert len(returned) == 13
+    for hidden in (13, 14, 15, 16):
+        assert rid(hidden) not in returned, f"r{hidden} must not be listed"
+    assert rid(17) in returned, "resource expiring in the future must be listed"
+
+
+def test_response_field_whitelist(client, seed):
+    resp = client.get("/api/mini/resources", params={"limit": 20})
+    body = resp.text
+    for item in resp.json()["items"]:
+        assert set(item.keys()) == EXPECTED_ITEM_KEYS
+        assert set(item["publisher"].keys()) == EXPECTED_PUBLISHER_KEYS
+        assert len(item["summary"]) <= 60
+        assert "description" not in item
+        assert not any(
+            bad in key.lower()
+            for key in item
+            for bad in ("phone", "contact", "wechat", "email", "mobile")
+        )
+    assert "13800138000" not in body
+    assert "TAILMARKER_NOT_IN_RESPONSE" not in body
+    assert not PHONE.search(body)
+    assert not EMAIL.search(body)
+    assert not WECHAT.search(body)
+
+
+def test_page_size_bounds(client):
+    resp = client.get("/api/mini/resources")
+    assert len(resp.json()["items"]) == 10
+
+    resp = client.get("/api/mini/resources", params={"limit": 20})
+    assert len(resp.json()["items"]) == 13
+
+    for bad_limit in (0, 21, -1):
+        resp = client.get("/api/mini/resources", params={"limit": bad_limit})
+        assert resp.status_code == 422
+        assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_cursor_pagination_stable(client, seed):
+    seen: list[str] = []
+    cursor = None
+    pages = 0
+    while True:
+        params = {"sort": "latest", "limit": 5}
+        if cursor:
+            params["cursor"] = cursor
+        resp = client.get("/api/mini/resources", params=params)
+        assert resp.status_code == 200
+        payload = resp.json()
+        seen.extend(item["id"] for item in payload["items"])
+        pages += 1
+        cursor = payload["next_cursor"]
+        if cursor is None:
+            break
+        assert pages < 10
+
+    assert pages == 3
+    assert seen == [rid(i) for i in range(1, 13)] + [rid(17)]
+    assert len(seen) == len(set(seen)) == 13
+
+    # match sort pages through the same stable order
+    headers = {"X-Member-Id": seed["member_headers"]["verified_e3"]}
+    seen = []
+    cursor = None
+    while True:
+        params = {"sort": "match", "limit": 2}
+        if cursor:
+            params["cursor"] = cursor
+        resp = client.get("/api/mini/resources", params=params, headers=headers)
+        payload = resp.json()
+        seen.extend(item["id"] for item in payload["items"])
+        cursor = payload["next_cursor"]
+        if cursor is None:
+            break
+    assert seen == [rid(i) for i in (1, 5, 9, 12, 2, 3, 4, 6, 7, 8, 10, 11, 17)]
+
+
+def test_cursor_sort_mismatch(client):
+    resp = client.get("/api/mini/resources", params={"sort": "latest", "limit": 2})
+    cursor = resp.json()["next_cursor"]
+    assert cursor
+
+    resp = client.get(
+        "/api/mini/resources", params={"sort": "hot", "limit": 2, "cursor": cursor}
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "CURSOR_SORT_MISMATCH"
+
+    resp = client.get(
+        "/api/mini/resources", params={"sort": "latest", "limit": 2, "cursor": "not-base64!"}
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "INVALID_CURSOR"
+
+
+def test_parameter_validation(client):
+    cases = [
+        {"keyword": "质"},                       # 1 char
+        {"keyword": "字" * 31},                  # 31 chars
+        {"industry_tags": [f"标签{i}" for i in range(6)]},
+        {"street_codes": [f"3502030{i:02d}" for i in range(11)]},
+        {"category": "不存在"},
+        {"enterprise_id": "not-a-uuid"},
+        {"limit": "abc"},
+    ]
+    for params in cases:
+        resp = client.get("/api/mini/resources", params=params)
+        assert resp.status_code == 422, params
+        assert resp.json()["error"]["code"] == "VALIDATION_ERROR", params
+
+
+def test_keyword_matches_title_and_description(client):
+    resp = client.get("/api/mini/resources", params={"keyword": "基金", "limit": 20})
+    assert set(ids(resp)) == {rid(2)}  # title hit
+
+    resp = client.get("/api/mini/resources", params={"keyword": "嵌入式", "limit": 20})
+    assert set(ids(resp)) == {rid(5)}  # description hit
