@@ -13,7 +13,7 @@
 | PostgreSQL | 16.2（本机回环，pg_trgm 1.6） |
 | 应用 | FastAPI 0.115.6 + SQLAlchemy 2.0.36 + psycopg 3.2.3 |
 | 服务进程 | uvicorn 0.34.0，4 workers，127.0.0.1:8014 |
-| 连接池 | 每 worker `pool_size=20, max_overflow=10` |
+| 连接池 | 压测时设置 `DB_POOL_SIZE=20, DB_MAX_OVERFLOW=10`；仓库默认 10/10 |
 | 压测客户端 | 同机 Python 线程池，50 线程，每线程 1 条 keep-alive 连接 |
 
 同机压测时客户端与服务端共享 CPU，结果偏保守；这不是客户生产环境的数据。
@@ -24,20 +24,21 @@
 2. `uvicorn app.main:app --workers 4` 启动服务。
 3. `python scripts/bench_resources.py --requests 1000 --concurrency 50`：
    每个场景先预热 50 次，再发 1,000 次请求；延迟为客户端观测的端到端耗时。
-4. 场景：`latest`（主场景）、`hot`、`keyword`（关键词「质检」）、`match`（已认证会员）。
+4. 场景：`latest`、`hot`、`keyword`（关键词「质检」）、`match`（已认证会员）。
+5. 脚本对**所有**场景检查 `P95 < 300ms` 且 `error_rate == 0`，任一不满足退出码 1。
 
 ## 结果（索引齐全，最终一轮）
 
 | 场景 | P50 (ms) | P95 (ms) | P99 (ms) | 最大 (ms) | 吞吐 (req/s) | 错误率 |
 |---|---:|---:|---:|---:|---:|---:|
-| latest（主场景） | 55.3 | **91.3** | 126.6 | 167.6 | 711.1 | 0% |
-| hot（近 7 天浏览） | 53.6 | 95.3 | 141.4 | 162.8 | 671.0 | 0% |
-| keyword | 54.2 | 130.9 | 212.0 | 366.3 | 601.4 | 0% |
-| match | 69.9 | 197.3 | 358.6 | 550.3 | 422.6 | 0% |
+| latest | 54.7 | **96.2** | 119.3 | 155.5 | 706.1 | 0% |
+| hot（近 7 天浏览） | 55.9 | 80.8 | 101.8 | 172.5 | 690.5 | 0% |
+| keyword | 55.9 | 83.7 | 99.9 | 140.6 | 689.7 | 0% |
+| match | 60.2 | 236.0 | 387.7 | 564.4 | 423.6 | 0% |
 
-**结论：主场景 P95 = 91.3 ms，满足 P95 < 300 ms。**
+**结论：四个场景 P95 均低于 300 ms；最差为 match 的 236.0 ms。**
 
-同一配置的先前一轮：latest P95 = 167.8 ms、hot = 111.3 ms、keyword = 140.2 ms、match = 171.5 ms。两轮 latest 差异较大（91.3 vs 167.8 ms），主要来自同机压测时的 CPU 竞争，属环境波动；两轮均满足 300 ms 门槛。
+同一配置的先前一轮：latest 125.2 ms、hot 89.1 ms、keyword 93.2 ms、match 220.4 ms。两轮 latest 差异（96.2 vs 125.2 ms）主要来自同机压测的 CPU 竞争；两轮均满足门槛。
 
 ## 无索引基线对比
 
@@ -45,30 +46,26 @@
 
 | 配置 | P50 (ms) | P95 (ms) | P99 (ms) | 吞吐 (req/s) |
 |---|---:|---:|---:|---:|
-| 无业务索引 | 53.2 | 108.3 | 158.8 | 596.1 |
-| 索引齐全（最终轮） | 55.3 | 91.3 | 126.6 | 711.1 |
-| 索引齐全（先前一轮） | 54.2 | 167.8 | 504.8 | 550.0 |
+| 无业务索引 | 50.7 | 126.4 | 232.2 | 621.3 |
+| 索引齐全（最终轮） | 54.7 | 96.2 | 119.3 | 706.1 |
+| 索引齐全（先前一轮） | 54.1 | 125.2 | 583.5 | 569.0 |
 
-**解读：** 在 2,000 行数据量下，索引对端到端延迟的贡献落在测量噪声内（无索引 108.3 ms 与索引 91.3/167.8 ms 交错），不能据此声称「索引把接口提速了」。索引的价值在于数据增长后的可用访问路径；EXPLAIN 证明这些路径能够被规划器使用（见下节）。这一结论按实测如实记录。
+**解读：** 2,000 行数据量下，端到端延迟的差异落在同机噪声内，不能据此声称索引把接口提速。索引的作用是让分页在数据量增长后仍按索引顺序取 top-N，而不是对全部可见行排序；EXPLAIN 显示 latest/hot 已走有序索引扫描、没有额外 Sort。
 
 ## EXPLAIN 证据
 
-完整输出见 [`explain.txt`](explain.txt)。
+完整输出见 [`explain.txt`](explain.txt)。索引 `ix_resources_visible_latest` / `ix_resources_visible_hot` 为部分索引：
 
-- `latest` 默认计划：`Seq Scan on resources (rows=1842)`，Execution Time 1.22 ms。
-  2,000 行时全表扫描成本更低，规划器选择顺序扫描是合理的。
-- `latest` 设置 `enable_seqscan=off` 后：`Bitmap Index Scan on ix_resources_visibility_hot`，Execution Time 1.07 ms。
-  说明 `(status, expire_at, views_7d DESC, id DESC)` 索引路径可用。
-- `hot` 默认计划：`Sort Key: r.views_7d DESC, r.id DESC`，Execution Time 1.13 ms，排序键与接口口径一致。
-- 标题关键词 `ILIKE '%资源 0001%'`：默认计划即为
-  `Bitmap Heap Scan on resources` → `Bitmap Index Scan on ix_resources_title_trgm`，
-  命中 1 行，Execution Time 0.33 ms。说明 `pg_trgm` GIN 索引在选择性足够的查询上会被规划器直接选中。
-- `match` 默认计划 Execution Time 3.00 ms；该场景使用相关子查询统计标签重合数，是四个场景中成本最高的，符合 P95 最高的观测。
+- `latest` 默认计划：`Index Scan using ix_resources_visible_latest on resources`，actual rows=21，无 `Sort`，Execution Time 0.11 ms。
+- `hot` 默认计划：`Index Scan using ix_resources_visible_hot on resources`，无 `Sort`，Execution Time 0.13 ms。
+- `keyword` 默认计划：`Index Scan using ix_resources_visible_latest` + 摘要过滤，Execution Time 0.34 ms。
+- 标题关键词 `ILIKE '%资源 0001%'`：默认计划 `Bitmap Index Scan on ix_resources_title_trgm`，命中 1 行，Execution Time 0.30 ms，说明 `pg_trgm` GIN 索引在选择性足够的查询上会被直接选中。
+- `match` 默认计划：`Seq Scan` + `Sort (SubPlan)`，Execution Time 3.96 ms；是四个场景中成本最高的，与 P95 最高的观测一致。
 
 ## 已知边界
 
-1. **两字中文关键词**：`pg_trgm` 对 2 个汉字的关键词通常无法有效收敛，2,000 行时规划器会选择顺序扫描；接口结果正确，但该场景的索引收益有限。更长关键词（≥3 字）可命中 GIN 索引。
-2. **hot 排序口径**：`hot` 读取 `views_7d`（近 7 天浏览数），该字段由资源模块的统计任务维护；本单只读，不实现浏览埋点与 7 天窗口计算。
+1. **两字中文关键词**：`pg_trgm` 对 2 个汉字通常无法有效收敛，2,000 行时规划器可能选择顺序扫描；接口结果正确，但该场景的索引收益有限。更长关键词可命中 GIN 索引。
+2. **hot 排序口径**：`hot` 读取 `views_7d`（近 7 天浏览数），由资源模块统计任务维护；该值在翻页过程中更新时，可能造成 hot 分页轻微漂移（键集分页对可变排序键的固有行为）。
 3. **match 排序**：标签重合数用相关子查询计算，数据量增大后建议改为 `LATERAL` 聚合或物化重合数；本次在 2,000 行下满足 P95。
 4. **同机压测**：客户端与服务端共享 CPU，吞吐数据不能直接换算生产容量；生产环境需按实际规格复测。
 

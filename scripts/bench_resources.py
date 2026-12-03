@@ -174,14 +174,21 @@ def main() -> int:
             f"{row['error_rate']:>7.2%} {row['throughput_rps']:>8.1f}"
         )
 
-    primary = next(r for r in results if r["scenario"] == "latest")
-    if primary["error_rate"] > 0:
-        print("FAIL: non-2xx responses in primary scenario")
+    failures = []
+    for row in results:
+        if row["error_rate"] > 0:
+            failures.append(f"{row['scenario']}: non-2xx rate {row['error_rate']:.2%}")
+        if row["p95_ms"] >= 300:
+            failures.append(f"{row['scenario']}: P95 {row['p95_ms']} ms >= 300 ms")
+    if failures:
+        for failure in failures:
+            print(f"FAIL: {failure}")
         return 1
-    if primary["p95_ms"] >= 300:
-        print(f"FAIL: P95 {primary['p95_ms']} ms >= 300 ms")
-        return 1
-    print(f"PASS: primary P95 {primary['p95_ms']} ms < 300 ms")
+    worst = max(results, key=lambda row: row["p95_ms"])
+    print(
+        f"PASS: all {len(results)} scenario(s) P95 < 300 ms; "
+        f"worst {worst['scenario']} {worst['p95_ms']} ms"
+    )
     return 0
 
 

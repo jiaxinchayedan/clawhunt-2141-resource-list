@@ -74,7 +74,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 | `category` | 可重复，去重后最多 8 个 | 8 个枚举：渠道、资金、技术、人才、场地、政策、服务、其他；多选为并集 |
 | `industry_tags` | 可重复，去重后最多 5 个 | 与资源标签有交集即命中 |
 | `street_codes` | 可重复，去重后最多 10 个 | 按发布企业所在街道筛选 |
-| `keyword` | 字符串，2–30 字 | `ILIKE` 匹配标题或前 60 字摘要（不匹配描述全文；`pg_trgm` GIN 索引） |
+| `keyword` | 字符串，2–30 字 | `ILIKE` 匹配标题或已脱敏的 60 字摘要（不匹配描述全文；`pg_trgm` GIN 索引） |
 | `enterprise_id` | UUID | 只看某家企业的在架资源 |
 | `sort` | `latest` / `hot` / `match` | `latest` 发布时间倒序；`hot` 近 7 天浏览数（`views_7d`）倒序；`match` 仅已认证会员可用，游客/未认证回退 `latest` |
 | `cursor` | 字符串 | 上一页返回的 `next_cursor`；与本次实际生效的 `sort` 不一致时返回 400 `CURSOR_SORT_MISMATCH`（游客请求 `match` 回退 `latest` 时按 `latest` 校验） |
@@ -117,7 +117,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 }
 ```
 
-响应项严格为工单列出的 11 个顶层字段（`publisher` 内 5 个子字段），不返回描述全文、发布人个人信息或任何联系方式字段。`summary` 取描述前 60 个字符，并在截取前对手机号、座机、邮箱、微信号做掩码替换。
+响应项严格为工单列出的 11 个顶层字段（`publisher` 内 5 个子字段），不返回描述全文、发布人个人信息或任何联系方式字段。`summary` 读取已脱敏的 60 字摘要；`title` 与 `tags` 同样经过联系方式掩码，手机号（含分隔符）、座机、邮箱、QQ、微信号、长数字串都会替换为 `[已隐藏]`。
 
 ### 错误
 
@@ -131,17 +131,17 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 
 ## 设计要点
 
-1. **可见性只写一处。** `status='published' AND expire_at > now() AND deleted_at IS NULL` 全部收敛在 `apply_visibility()`；列表、计数、压测共用。`expire_at == now()` 视为已过期。
+1. **可见性只写一处。** `status='published' AND expire_at > now() AND deleted_at IS NULL` 全部收敛在 `apply_visibility()`；列表、计数与压测共用；`scripts/explain_queries.py` 为只读诊断 SQL，另有一份同义条件。`expire_at == now()` 视为已过期。
 2. **排序键与游标严格对应。** `latest=(published_at, id)`、`hot=(views_7d, id)`、`match=(标签重合数, published_at, id)`；游标为 `base64url(JSON)`，换排序翻页会显式报错而不是返回错位数据。`views_7d` 为近 7 天浏览数，由资源模块的统计任务维护，本接口只读。
 3. **match 权限。** 只有已认证且关联企业的会员才计算重合度；游客与未认证用户回退 `latest`，`meta.sort_applied` 明确告知实际排序；已认证但企业无标签时重合数全为 0，按 `latest` 次序返回。
-4. **字段白名单。** `ResourceListItem` 显式声明字段，禁止 `dict(ORM)` 直出；摘要脱敏后再截断，防止联系方式从摘要泄漏。
+4. **字段白名单。** `ResourceListItem` 显式声明字段，禁止 `dict(ORM)` 直出；摘要读取资源模块预计算的 `summary_masked`（已脱敏、已截断），`title` 与 `tags` 也经过同一脱敏函数，防止联系方式从任一出参泄漏。
 5. **筛选语义。** `category`、`industry_tags`、`street_codes` 多选均为「命中任一」的并集；空数组视为未选择。
 
 ## 对接点（资源主表与状态机）
 
 本仓库的 `resources` / `enterprises` / `members` 是桩表，字段契约如下，替换为真实服务时保持同名同义即可：
 
-**resources**：`id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`type`、`category`、`title`、`description`、`tags`(text[])、`cover_url`、`publisher_id`、`status`(`published`/`pending_review`/`offline`)、`view_count`（累计浏览）、`views_7d`（近 7 天浏览，统计任务维护）、`published_at`、`expire_at`。
+**resources**：`id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`type`、`category`、`title`、`description`、`summary_masked`（已脱敏的 60 字摘要，资源模块写入）、`tags`(text[])、`cover_url`、`publisher_id`、`status`(`published`/`pending_review`/`offline`)、`view_count`（累计浏览）、`views_7d`（近 7 天浏览，统计任务维护）、`published_at`、`expire_at`。
 
 **enterprises**：`id`、`org_id`、`site_id`、`short_name`、`logo_url`、`street_code`、`street_name`、`verified`、`industry_tags`(text[])、审计字段。
 
@@ -195,15 +195,16 @@ bash scripts/verify_all.sh
 | `test_cursor_sort_mismatch` | 换排序使用旧游标返回 400 |
 | `test_parameter_validation` | 关键词长度、标签数量、街道数量、枚举、UUID、limit |
 | `test_member_header_requires_valid_signature` | 未签名/伪造签名的会员头返回 401 |
-| `test_keyword_matches_title_and_summary` | 关键词分别命中标题与 60 字摘要 |
+| `test_keyword_matches_title_and_summary` | 关键词分别命中标题与 60 字摘要；第 61 字之后不匹配；掩码号码不可被检索 |
+| `test_contact_scrubbing_covers_formatted_numbers_and_qq` | 带分隔符手机号、QQ、邮箱、微信号均被掩码 |
 | `test_keyword_wildcards_are_escaped` | `%`/`_` 按字面量处理，不退化为全表匹配 |
 
 ### 验证记录（2026-12-03，本机真实执行）
 
 ```
 $ pytest -q
-...........                                                              [100%]
-21 passed in 0.79s
+......................                                                   [100%]
+22 passed in 1.03s
 ```
 
 ```
@@ -219,11 +220,11 @@ exit code 0
 
 ```
 scenario        P50      P95      P99      max     err      rps
-latest        55.3     91.3    126.6    167.6   0.00%    711.1
-hot           53.6     95.3    141.4    162.8   0.00%    671.0
-keyword       54.2    130.9    212.0    366.3   0.00%    601.4
-match         69.9    197.3    358.6    550.3   0.00%    422.6
-PASS: primary P95 91.34 ms < 300 ms
+latest        54.7     96.2    119.3    155.5   0.00%    706.1
+hot           55.9     80.8    101.8    172.5   0.00%    690.5
+keyword       55.9     83.7     99.9    140.6   0.00%    689.7
+match         60.2    236.0    387.7    564.4   0.00%    423.6
+PASS: all 4 scenario(s) P95 < 300 ms; worst match 236.02 ms
 ```
 
 压测的 `match` 场景需要在客户端与服务端使用相同的 `MEMBER_AUTH_SECRET`（脚本据此生成会员签名）。
@@ -236,6 +237,7 @@ PASS: primary P95 91.34 ms < 300 ms
 - `hot` 读取 `views_7d`（近 7 天浏览数），该字段由资源模块统计任务维护；本单只读，不实现浏览埋点与 7 天窗口计算。
 - 2 个汉字的关键词在 2,000 行数据量下通常由规划器选择顺序扫描（结果正确，`pg_trgm` 收益有限）；更长关键词可命中 GIN 索引。
 - `match` 排序使用相关子查询计算标签重合数，是四个场景中成本最高的；数据量显著增长后建议改为 `LATERAL` 聚合。
+- `hot` 按 `views_7d` 排序，该值被统计任务更新时，跨页可能出现轻微漂移（键集分页对可变排序键的固有行为）。
 - 压测为同机回环环境，吞吐数字不等于生产容量。
 
 ## 数据与保密

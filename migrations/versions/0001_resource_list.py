@@ -72,6 +72,7 @@ def upgrade() -> None:
         sa.Column("category", sa.String(length=20), nullable=False),
         sa.Column("title", sa.String(length=200), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("summary_masked", sa.Text(), nullable=False, server_default=""),
         sa.Column(
             "tags",
             postgresql.ARRAY(sa.Text()),
@@ -100,14 +101,17 @@ def upgrade() -> None:
         ),
     )
 
-    # Visibility + sort paths.
+    # Ordered visibility paths: `expire_at > now()` stays a residual filter so
+    # the index can serve ORDER BY without a full sort as the table grows.
     op.execute(
-        "CREATE INDEX ix_resources_visibility_latest ON resources "
-        "(status, expire_at, published_at DESC, id DESC)"
+        "CREATE INDEX ix_resources_visible_latest ON resources "
+        "(published_at DESC, id DESC) "
+        "WHERE status = 'published' AND deleted_at IS NULL"
     )
     op.execute(
-        "CREATE INDEX ix_resources_visibility_hot ON resources "
-        "(status, expire_at, views_7d DESC, id DESC)"
+        "CREATE INDEX ix_resources_visible_hot ON resources "
+        "(views_7d DESC, id DESC) "
+        "WHERE status = 'published' AND deleted_at IS NULL"
     )
     op.execute("CREATE INDEX ix_resources_type_category ON resources (type, category)")
     op.execute("CREATE INDEX ix_resources_publisher ON resources (publisher_id)")
@@ -119,7 +123,7 @@ def upgrade() -> None:
     )
     op.execute(
         "CREATE INDEX ix_resources_summary_trgm ON resources "
-        "USING gin (left(description, 60) gin_trgm_ops)"
+        "USING gin (summary_masked gin_trgm_ops)"
     )
     # Tag overlap for industry_tags and match sort.
     op.execute("CREATE INDEX ix_resources_tags_gin ON resources USING gin (tags)")
@@ -132,8 +136,8 @@ def downgrade() -> None:
     op.execute("DROP INDEX IF EXISTS ix_enterprises_street")
     op.execute("DROP INDEX IF EXISTS ix_resources_publisher")
     op.execute("DROP INDEX IF EXISTS ix_resources_type_category")
-    op.execute("DROP INDEX IF EXISTS ix_resources_visibility_hot")
-    op.execute("DROP INDEX IF EXISTS ix_resources_visibility_latest")
+    op.execute("DROP INDEX IF EXISTS ix_resources_visible_hot")
+    op.execute("DROP INDEX IF EXISTS ix_resources_visible_latest")
     op.drop_table("resources")
     op.drop_table("members")
     op.drop_table("enterprises")

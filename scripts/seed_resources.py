@@ -20,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import delete, func, select
 
 from app.db import SessionLocal
+from app.mini.resources.summary import build_summary
+from app.mini.resources.visibility import apply_visibility
 from app.models import Enterprise, Member, Resource
 
 NAMESPACE = uuid.UUID("9b6c1e2a-2141-4c00-9a00-000000002141")
@@ -125,6 +127,7 @@ def seed(count: int, reset: bool) -> None:
                     category=category,
                     title=title,
                     description=description,
+                    summary_masked=build_summary(description),
                     tags=tags,
                     cover_url=f"https://example.invalid/cover/{i}.jpg",
                     publisher_id=enterprises[i % len(enterprises)].id,
@@ -142,13 +145,7 @@ def seed(count: int, reset: bool) -> None:
 
         total = db.scalar(select(func.count()).select_from(Resource))
         visible = db.scalar(
-            select(func.count())
-            .select_from(Resource)
-            .where(
-                Resource.status == "published",
-                Resource.expire_at > func.now(),
-                Resource.deleted_at.is_(None),
-            )
+            apply_visibility(select(func.count()).select_from(Resource))
         )
         print(f"seeded enterprises={len(enterprises)} members={len(members)} "
               f"resources={total} visible={visible}")

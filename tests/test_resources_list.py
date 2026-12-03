@@ -15,6 +15,8 @@ import json
 import re
 import uuid
 
+from app.mini.resources.summary import build_summary, scrub_contacts
+
 EXPECTED_ITEM_KEYS = {
     "id",
     "type",
@@ -184,7 +186,12 @@ def test_multi_select_union(client, seed):
 def test_response_field_whitelist(client, seed):
     resp = client.get("/api/mini/resources", params={"limit": 20})
     body = resp.text
-    for item in resp.json()["items"]:
+    items = resp.json()["items"]
+    assert items, "whitelist assertions must not pass on an empty list"
+    by_id = {item["id"]: item for item in items}
+    assert "12345678" not in by_id[rid(8)]["title"]
+    assert all("87654321" not in tag for tag in by_id[rid(11)]["tags"])
+    for item in items:
         assert set(item.keys()) == EXPECTED_ITEM_KEYS
         assert set(item["publisher"].keys()) == EXPECTED_PUBLISHER_KEYS
         assert len(item["summary"]) <= 60
@@ -196,6 +203,7 @@ def test_response_field_whitelist(client, seed):
             for bad in ("phone", "contact", "wechat", "email", "mobile")
         )
     assert "13800138000" not in body
+    assert "138-0013-8001" not in body
     assert "TAILMARKER_NOT_IN_RESPONSE" not in body
     assert not PHONE.search(body)
     assert not EMAIL.search(body)
@@ -216,7 +224,7 @@ def test_member_header_requires_valid_signature(client, seed):
         assert resp.json()["error"]["code"] == "INVALID_MEMBER"
 
 
-def test_page_size_bounds(client):
+def test_page_size_bounds(client, seed):
     resp = client.get("/api/mini/resources")
     assert len(resp.json()["items"]) == 10
 
@@ -295,7 +303,7 @@ def test_cursor_pagination_stable(client, seed):
     assert seen == [rid(i) for i in (4, 3, 7, 9, 1, 5, 17, 10, 12, 6, 11, 8, 2)]
 
 
-def test_cursor_sort_mismatch(client):
+def test_cursor_sort_mismatch(client, seed):
     resp = client.get("/api/mini/resources", params={"sort": "latest", "limit": 2})
     cursor = resp.json()["next_cursor"]
     assert cursor
@@ -329,7 +337,7 @@ def test_cursor_sort_mismatch(client):
         assert resp.json()["error"]["code"] in {"INVALID_CURSOR", "CURSOR_SORT_MISMATCH"}
 
 
-def test_parameter_validation(client):
+def test_parameter_validation(client, seed):
     cases = [
         {"keyword": "质"},                       # 1 char
         {"keyword": "字" * 31},                  # 31 chars
@@ -368,7 +376,7 @@ def test_parameter_validation(client):
     assert resp.json()["error"]["code"] == "INVALID_CURSOR"
 
 
-def test_keyword_matches_title_and_summary(client):
+def test_keyword_matches_title_and_summary(client, seed):
     resp = client.get("/api/mini/resources", params={"keyword": "基金", "limit": 20})
     assert set(ids(resp)) == {rid(2)}  # title hit
 
@@ -379,8 +387,35 @@ def test_keyword_matches_title_and_summary(client):
     resp = client.get("/api/mini/resources", params={"keyword": "隐藏词", "limit": 20})
     assert resp.json()["items"] == []
 
+    # Summary-only hit: "政策解读" is not in r6 title but is in its 60-char summary.
+    resp = client.get("/api/mini/resources", params={"keyword": "政策解读", "limit": 20})
+    assert set(ids(resp)) == {rid(6)}
 
-def test_keyword_wildcards_are_escaped(client):
+    # Title-only hit: "品牌" is only in r4 title.
+    resp = client.get("/api/mini/resources", params={"keyword": "品牌", "limit": 20})
+    assert set(ids(resp)) == {rid(4)}
+
+    # Masked contact details must not be probeable through keyword matching.
+    resp = client.get("/api/mini/resources", params={"keyword": "13800138000", "limit": 20})
+    assert resp.json()["items"] == []
+
+
+def test_contact_scrubbing_covers_formatted_numbers_and_qq():
+    for raw in (
+        "联系电话138-0013-8001",
+        "手机 138 0013 8001",
+        "QQ 12345678",
+        "微信：abc_12345",
+        "a.b@example.com",
+        "备用 13900139000",
+    ):
+        masked = scrub_contacts(raw)
+        assert "[已隐藏]" in masked, raw
+        assert not re.search(r"\d", masked.replace("[已隐藏]", "")), raw
+    assert len(build_summary("长" * 100)) == 60
+
+
+def test_keyword_wildcards_are_escaped(client, seed):
     # "%"/"_" must be treated as literals, not as LIKE wildcards.
     for keyword in ("%%", "__", "资%"):
         resp = client.get(

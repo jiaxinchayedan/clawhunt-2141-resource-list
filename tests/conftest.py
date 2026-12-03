@@ -24,6 +24,7 @@ from sqlalchemy.engine import make_url  # noqa: E402
 
 from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.mini.resources.summary import build_summary  # noqa: E402
 from app.models import Base, Enterprise, Member, Resource  # noqa: E402
 
 NOW = datetime.now(timezone.utc)
@@ -81,6 +82,7 @@ def _res(n: int, *, type_: str, category: str, title: str, description: str,
         category=category,
         title=title,
         description=description,
+        summary_masked=build_summary(description),
         tags=tags,
         cover_url=f"https://example.invalid/cover/{n}.jpg",
         publisher_id=publisher.id,
@@ -132,7 +134,7 @@ def seed() -> dict:
         resources = [
             _res(1, type_="supply", category="技术", title="工业视觉质检方案",
                  description=("工业视觉质检方案，面向3C制造产线，提供缺陷检测与追溯。"
-                              "联系电话13800138000，联系人张三。TAILMARKER_NOT_IN_RESPONSE"),
+                              "联系电话13800138000，备用138-0013-8001，联系人张三。TAILMARKER_NOT_IN_RESPONSE"),
                  tags=["技术", "人才"], publisher=e3, minutes_ago=0, views=120),
             _res(2, type_="demand", category="资金", title="寻求产业基金合作",
                  description="寻找产业基金共同投资智能制造项目，单笔规模可谈。",
@@ -143,7 +145,7 @@ def seed() -> dict:
                  tags=["场地", "服务"], publisher=e4, minutes_ago=20, views=50,
                  views_7d=400),
             _res(4, type_="supply", category="服务", title="品牌出海咨询服务",
-                 description="提供东南亚市场品牌落地与合规咨询服务。",
+                 description="提供东南亚市场落地与合规咨询服务。",
                  tags=["服务", "政策"], publisher=e5, minutes_ago=30, views=500,
                  views_7d=450),
             _res(5, type_="demand", category="人才", title="招聘嵌入式工程师",
@@ -156,8 +158,8 @@ def seed() -> dict:
                  description="寻找华东区域渠道合作伙伴，共拓工业软件市场。",
                  tags=["渠道"], publisher=e1, minutes_ago=60, views=200,
                  views_7d=380),
-            _res(8, type_="supply", category="其他", title="园区食堂招商",
-                 description=("园区食堂档口招商，面向团餐与轻食品牌。本段用于验证关键词只匹配摘要前六十个字符。"
+            _res(8, type_="supply", category="其他", title="园区食堂招商 QQ 12345678",
+                 description=("园区食堂档口招商，面向团餐与轻食商家。本段用于验证关键词只匹配摘要前六十个字符。"
                               "为凑足长度再补充一句与业务无关的说明文字。隐藏词出现在这里。"),
                  tags=["其他"], publisher=e4, minutes_ago=70, views=10),
             _res(9, type_="demand", category="技术", title="寻求AI质检合作",
@@ -168,7 +170,7 @@ def seed() -> dict:
                  tags=["资金"], publisher=e2, minutes_ago=90, views=60),
             _res(11, type_="demand", category="场地", title="寻找路演场地",
                  description="寻找可容纳80人的路演场地，需配备投影与直播设备。",
-                 tags=["场地"], publisher=e4, minutes_ago=100, views=20),
+                 tags=["场地", "QQ87654321"], publisher=e4, minutes_ago=100, views=20),
             _res(12, type_="supply", category="人才", title="共享HR顾问服务",
                  description="提供共享HR顾问服务，覆盖招聘、薪酬与合规。",
                  tags=["人才", "服务"], publisher=e3, minutes_ago=110, views=40),

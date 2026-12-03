@@ -1,209 +1,181 @@
 === latest (default) ===
-Limit  (cost=211.06..211.11 rows=21 width=24) (actual time=1.175..1.179 rows=21 loops=1)
-  Buffers: shared hit=126
-  ->  Sort  (cost=211.06..215.68 rows=1847 width=24) (actual time=1.174..1.176 rows=21 loops=1)
-        Sort Key: r.published_at DESC, r.id DESC
-        Sort Method: top-N heapsort  Memory: 26kB
-        Buffers: shared hit=126
-        ->  Hash Join  (cost=2.90..161.26 rows=1847 width=24) (actual time=0.046..1.023 rows=1842 loops=1)
-              Hash Cond: (r.publisher_id = e.id)
-              Buffers: shared hit=120
-              ->  Seq Scan on resources r  (cost=0.00..153.00 rows=1847 width=40) (actual time=0.013..0.757 rows=1842 loops=1)
-                    Filter: ((deleted_at IS NULL) AND ((status)::text = 'published'::text) AND (expire_at > now()))
-                    Rows Removed by Filter: 158
-                    Buffers: shared hit=118
-              ->  Hash  (cost=2.40..2.40 rows=40 width=16) (actual time=0.025..0.025 rows=40 loops=1)
-                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
-                    Buffers: shared hit=2
-                    ->  Seq Scan on enterprises e  (cost=0.00..2.40 rows=40 width=16) (actual time=0.008..0.017 rows=40 loops=1)
-                          Buffers: shared hit=2
+Limit  (cost=0.43..6.27 rows=21 width=24) (actual time=0.033..0.064 rows=21 loops=1)
+  Buffers: shared hit=26
+  ->  Nested Loop  (cost=0.43..514.69 rows=1847 width=24) (actual time=0.032..0.062 rows=21 loops=1)
+        Buffers: shared hit=26
+        ->  Index Scan using ix_resources_visible_latest on resources r  (cost=0.28..462.57 rows=1847 width=40) (actual time=0.018..0.029 rows=21 loops=1)
+              Filter: (expire_at > now())
+              Buffers: shared hit=4
+        ->  Memoize  (cost=0.15..0.17 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=21)
+              Cache Key: r.publisher_id
+              Cache Mode: logical
+              Hits: 0  Misses: 21  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+              Buffers: shared hit=22
+              ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..0.16 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=21)
+                    Index Cond: (id = r.publisher_id)
+                    Heap Fetches: 0
+                    Buffers: shared hit=22
 Planning:
-  Buffers: shared hit=298
-Planning Time: 5.590 ms
-Execution Time: 1.222 ms
+  Buffers: shared hit=294
+Planning Time: 7.473 ms
+Execution Time: 0.108 ms
 
 === latest (enable_seqscan=off) ===
-Limit  (cost=306.84..306.89 rows=21 width=24) (actual time=1.014..1.018 rows=21 loops=1)
-  Buffers: shared hit=138
-  ->  Sort  (cost=306.84..311.46 rows=1847 width=24) (actual time=1.014..1.016 rows=21 loops=1)
-        Sort Key: r.published_at DESC, r.id DESC
-        Sort Method: top-N heapsort  Memory: 26kB
-        Buffers: shared hit=138
-        ->  Hash Join  (cost=100.78..257.04 rows=1847 width=24) (actual time=0.196..0.873 rows=1842 loops=1)
-              Hash Cond: (r.publisher_id = e.id)
-              Buffers: shared hit=138
-              ->  Bitmap Heap Scan on resources r  (cost=91.54..242.44 rows=1847 width=40) (actual time=0.176..0.619 rows=1842 loops=1)
-                    Recheck Cond: (((status)::text = 'published'::text) AND (expire_at > now()))
-                    Filter: (deleted_at IS NULL)
-                    Rows Removed by Filter: 35
-                    Heap Blocks: exact=118
-                    Buffers: shared hit=136
-                    ->  Bitmap Index Scan on ix_resources_visibility_hot  (cost=0.00..91.08 rows=1880 width=0) (actual time=0.157..0.158 rows=1877 loops=1)
-                          Index Cond: (((status)::text = 'published'::text) AND (expire_at > now()))
-                          Buffers: shared hit=18
-              ->  Hash  (cost=8.74..8.74 rows=40 width=16) (actual time=0.015..0.015 rows=40 loops=1)
-                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
-                    Buffers: shared hit=2
-                    ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..8.74 rows=40 width=16) (actual time=0.003..0.006 rows=40 loops=1)
-                          Heap Fetches: 0
-                          Buffers: shared hit=2
+Limit  (cost=0.43..6.27 rows=21 width=24) (actual time=0.011..0.035 rows=21 loops=1)
+  Buffers: shared hit=26
+  ->  Nested Loop  (cost=0.43..514.69 rows=1847 width=24) (actual time=0.011..0.033 rows=21 loops=1)
+        Buffers: shared hit=26
+        ->  Index Scan using ix_resources_visible_latest on resources r  (cost=0.28..462.57 rows=1847 width=40) (actual time=0.007..0.014 rows=21 loops=1)
+              Filter: (expire_at > now())
+              Buffers: shared hit=4
+        ->  Memoize  (cost=0.15..0.17 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=21)
+              Cache Key: r.publisher_id
+              Cache Mode: logical
+              Hits: 0  Misses: 21  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+              Buffers: shared hit=22
+              ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..0.16 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=21)
+                    Index Cond: (id = r.publisher_id)
+                    Heap Fetches: 0
+                    Buffers: shared hit=22
 Planning:
   Buffers: shared hit=4
-Planning Time: 0.193 ms
-Execution Time: 1.067 ms
+Planning Time: 0.203 ms
+Execution Time: 0.051 ms
 
 === hot (default) ===
-Limit  (cost=211.06..211.11 rows=21 width=20) (actual time=1.101..1.105 rows=21 loops=1)
-  Buffers: shared hit=123
-  ->  Sort  (cost=211.06..215.68 rows=1847 width=20) (actual time=1.100..1.102 rows=21 loops=1)
-        Sort Key: r.views_7d DESC, r.id DESC
-        Sort Method: top-N heapsort  Memory: 27kB
-        Buffers: shared hit=123
-        ->  Hash Join  (cost=2.90..161.26 rows=1847 width=20) (actual time=0.032..0.888 rows=1842 loops=1)
-              Hash Cond: (r.publisher_id = e.id)
-              Buffers: shared hit=120
-              ->  Seq Scan on resources r  (cost=0.00..153.00 rows=1847 width=36) (actual time=0.008..0.546 rows=1842 loops=1)
-                    Filter: ((deleted_at IS NULL) AND ((status)::text = 'published'::text) AND (expire_at > now()))
-                    Rows Removed by Filter: 158
-                    Buffers: shared hit=118
-              ->  Hash  (cost=2.40..2.40 rows=40 width=16) (actual time=0.016..0.017 rows=40 loops=1)
-                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
-                    Buffers: shared hit=2
-                    ->  Seq Scan on enterprises e  (cost=0.00..2.40 rows=40 width=16) (actual time=0.004..0.009 rows=40 loops=1)
-                          Buffers: shared hit=2
+Limit  (cost=0.43..9.45 rows=21 width=20) (actual time=0.022..0.113 rows=21 loops=1)
+  Buffers: shared hit=40
+  ->  Nested Loop  (cost=0.43..794.26 rows=1847 width=20) (actual time=0.022..0.111 rows=21 loops=1)
+        Buffers: shared hit=40
+        ->  Index Scan using ix_resources_visible_hot on resources r  (cost=0.28..742.13 rows=1847 width=36) (actual time=0.019..0.092 rows=21 loops=1)
+              Filter: (expire_at > now())
+              Buffers: shared hit=23
+        ->  Memoize  (cost=0.15..0.17 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=21)
+              Cache Key: r.publisher_id
+              Cache Mode: logical
+              Hits: 5  Misses: 16  Evictions: 0  Overflows: 0  Memory Usage: 2kB
+              Buffers: shared hit=17
+              ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..0.16 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=16)
+                    Index Cond: (id = r.publisher_id)
+                    Heap Fetches: 0
+                    Buffers: shared hit=17
 Planning:
-  Buffers: shared hit=16
-Planning Time: 0.195 ms
-Execution Time: 1.127 ms
+  Buffers: shared hit=8
+Planning Time: 0.150 ms
+Execution Time: 0.125 ms
 
 === hot (enable_seqscan=off) ===
-Limit  (cost=306.84..306.89 rows=21 width=20) (actual time=1.280..1.285 rows=21 loops=1)
-  Buffers: shared hit=138
-  ->  Sort  (cost=306.84..311.46 rows=1847 width=20) (actual time=1.279..1.281 rows=21 loops=1)
-        Sort Key: r.views_7d DESC, r.id DESC
-        Sort Method: top-N heapsort  Memory: 27kB
-        Buffers: shared hit=138
-        ->  Hash Join  (cost=100.78..257.04 rows=1847 width=20) (actual time=0.229..1.071 rows=1842 loops=1)
-              Hash Cond: (r.publisher_id = e.id)
-              Buffers: shared hit=138
-              ->  Bitmap Heap Scan on resources r  (cost=91.54..242.44 rows=1847 width=36) (actual time=0.186..0.685 rows=1842 loops=1)
-                    Recheck Cond: (((status)::text = 'published'::text) AND (expire_at > now()))
-                    Filter: (deleted_at IS NULL)
-                    Rows Removed by Filter: 35
-                    Heap Blocks: exact=118
-                    Buffers: shared hit=136
-                    ->  Bitmap Index Scan on ix_resources_visibility_hot  (cost=0.00..91.08 rows=1880 width=0) (actual time=0.166..0.166 rows=1877 loops=1)
-                          Index Cond: (((status)::text = 'published'::text) AND (expire_at > now()))
-                          Buffers: shared hit=18
-              ->  Hash  (cost=8.74..8.74 rows=40 width=16) (actual time=0.020..0.021 rows=40 loops=1)
-                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
-                    Buffers: shared hit=2
-                    ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..8.74 rows=40 width=16) (actual time=0.009..0.013 rows=40 loops=1)
-                          Heap Fetches: 0
-                          Buffers: shared hit=2
+Limit  (cost=0.43..9.45 rows=21 width=20) (actual time=0.008..0.036 rows=21 loops=1)
+  Buffers: shared hit=40
+  ->  Nested Loop  (cost=0.43..794.26 rows=1847 width=20) (actual time=0.007..0.035 rows=21 loops=1)
+        Buffers: shared hit=40
+        ->  Index Scan using ix_resources_visible_hot on resources r  (cost=0.28..742.13 rows=1847 width=36) (actual time=0.004..0.018 rows=21 loops=1)
+              Filter: (expire_at > now())
+              Buffers: shared hit=23
+        ->  Memoize  (cost=0.15..0.17 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=21)
+              Cache Key: r.publisher_id
+              Cache Mode: logical
+              Hits: 5  Misses: 16  Evictions: 0  Overflows: 0  Memory Usage: 2kB
+              Buffers: shared hit=17
+              ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..0.16 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=16)
+                    Index Cond: (id = r.publisher_id)
+                    Heap Fetches: 0
+                    Buffers: shared hit=17
 Planning:
   Buffers: shared hit=4
-Planning Time: 0.238 ms
-Execution Time: 1.339 ms
+Planning Time: 0.138 ms
+Execution Time: 0.048 ms
 
 === keyword (default) ===
-Limit  (cost=183.48..183.53 rows=21 width=24) (actual time=1.937..1.940 rows=21 loops=1)
-  Buffers: shared hit=120
-  ->  Sort  (cost=183.48..184.53 rows=421 width=24) (actual time=1.936..1.938 rows=21 loops=1)
-        Sort Key: r.published_at DESC, r.id DESC
-        Sort Method: top-N heapsort  Memory: 26kB
-        Buffers: shared hit=120
-        ->  Hash Join  (cost=2.90..172.13 rows=421 width=24) (actual time=0.055..1.914 rows=230 loops=1)
-              Hash Cond: (r.publisher_id = e.id)
-              Buffers: shared hit=120
-              ->  Seq Scan on resources r  (cost=0.00..168.00 rows=421 width=40) (actual time=0.034..1.861 rows=230 loops=1)
-                    Filter: ((deleted_at IS NULL) AND ((status)::text = 'published'::text) AND (expire_at > now()) AND (((title)::text ~~* '%质检%'::text) OR ("left"(description, 60) ~~* '%质检%'::text)))
-                    Rows Removed by Filter: 1770
-                    Buffers: shared hit=118
-              ->  Hash  (cost=2.40..2.40 rows=40 width=16) (actual time=0.014..0.015 rows=40 loops=1)
-                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
-                    Buffers: shared hit=2
-                    ->  Seq Scan on enterprises e  (cost=0.00..2.40 rows=40 width=16) (actual time=0.005..0.009 rows=40 loops=1)
-                          Buffers: shared hit=2
+Limit  (cost=0.43..24.83 rows=21 width=24) (actual time=0.032..0.306 rows=21 loops=1)
+  Buffers: shared hit=38
+  ->  Nested Loop  (cost=0.43..489.58 rows=421 width=24) (actual time=0.031..0.304 rows=21 loops=1)
+        Buffers: shared hit=38
+        ->  Index Scan using ix_resources_visible_latest on resources r  (cost=0.28..472.03 rows=421 width=40) (actual time=0.026..0.277 rows=21 loops=1)
+              Filter: ((expire_at > now()) AND (((title)::text ~~* '%质检%'::text) OR (summary_masked ~~* '%质检%'::text)))
+              Rows Removed by Filter: 182
+              Buffers: shared hit=19
+        ->  Memoize  (cost=0.15..0.19 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=21)
+              Cache Key: r.publisher_id
+              Cache Mode: logical
+              Hits: 3  Misses: 18  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+              Buffers: shared hit=19
+              ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..0.18 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=18)
+                    Index Cond: (id = r.publisher_id)
+                    Heap Fetches: 0
+                    Buffers: shared hit=19
 Planning:
   Buffers: shared hit=21
-Planning Time: 0.966 ms
-Execution Time: 1.977 ms
+Planning Time: 1.093 ms
+Execution Time: 0.335 ms
 
 === keyword (enable_seqscan=off) ===
-Limit  (cost=278.00..278.06 rows=21 width=24) (actual time=2.011..2.016 rows=21 loops=1)
-  Buffers: shared hit=138
-  ->  Sort  (cost=278.00..279.06 rows=421 width=24) (actual time=2.011..2.013 rows=21 loops=1)
-        Sort Key: r.published_at DESC, r.id DESC
-        Sort Method: top-N heapsort  Memory: 26kB
-        Buffers: shared hit=138
-        ->  Hash Join  (cost=100.43..266.65 rows=421 width=24) (actual time=0.163..1.986 rows=230 loops=1)
-              Hash Cond: (r.publisher_id = e.id)
-              Buffers: shared hit=138
-              ->  Bitmap Heap Scan on resources r  (cost=91.19..256.19 rows=421 width=40) (actual time=0.143..1.935 rows=230 loops=1)
-                    Recheck Cond: (((status)::text = 'published'::text) AND (expire_at > now()))
-                    Filter: ((deleted_at IS NULL) AND (((title)::text ~~* '%质检%'::text) OR ("left"(description, 60) ~~* '%质检%'::text)))
-                    Rows Removed by Filter: 1647
-                    Heap Blocks: exact=118
-                    Buffers: shared hit=136
-                    ->  Bitmap Index Scan on ix_resources_visibility_hot  (cost=0.00..91.08 rows=1880 width=0) (actual time=0.111..0.111 rows=1877 loops=1)
-                          Index Cond: (((status)::text = 'published'::text) AND (expire_at > now()))
-                          Buffers: shared hit=18
-              ->  Hash  (cost=8.74..8.74 rows=40 width=16) (actual time=0.013..0.013 rows=40 loops=1)
-                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
-                    Buffers: shared hit=2
-                    ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..8.74 rows=40 width=16) (actual time=0.005..0.008 rows=40 loops=1)
-                          Heap Fetches: 0
-                          Buffers: shared hit=2
+Limit  (cost=0.43..24.83 rows=21 width=24) (actual time=0.031..0.267 rows=21 loops=1)
+  Buffers: shared hit=38
+  ->  Nested Loop  (cost=0.43..489.58 rows=421 width=24) (actual time=0.031..0.264 rows=21 loops=1)
+        Buffers: shared hit=38
+        ->  Index Scan using ix_resources_visible_latest on resources r  (cost=0.28..472.03 rows=421 width=40) (actual time=0.026..0.238 rows=21 loops=1)
+              Filter: ((expire_at > now()) AND (((title)::text ~~* '%质检%'::text) OR (summary_masked ~~* '%质检%'::text)))
+              Rows Removed by Filter: 182
+              Buffers: shared hit=19
+        ->  Memoize  (cost=0.15..0.19 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=21)
+              Cache Key: r.publisher_id
+              Cache Mode: logical
+              Hits: 3  Misses: 18  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+              Buffers: shared hit=19
+              ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..0.18 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=18)
+                    Index Cond: (id = r.publisher_id)
+                    Heap Fetches: 0
+                    Buffers: shared hit=19
 Planning:
   Buffers: shared hit=6
-Planning Time: 0.250 ms
-Execution Time: 2.075 ms
+Planning Time: 0.274 ms
+Execution Time: 0.282 ms
 
 === keyword_title_trgm (default) ===
-Bitmap Heap Scan on resources  (cost=21.86..25.87 rows=1 width=16) (actual time=0.051..0.051 rows=1 loops=1)
+Bitmap Heap Scan on resources  (cost=21.86..25.87 rows=1 width=16) (actual time=0.041..0.042 rows=1 loops=1)
   Recheck Cond: ((title)::text ~~* '%资源 0001%'::text)
   Heap Blocks: exact=1
   Buffers: shared hit=10
-  ->  Bitmap Index Scan on ix_resources_title_trgm  (cost=0.00..21.86 rows=1 width=0) (actual time=0.046..0.046 rows=1 loops=1)
+  ->  Bitmap Index Scan on ix_resources_title_trgm  (cost=0.00..21.86 rows=1 width=0) (actual time=0.038..0.038 rows=1 loops=1)
         Index Cond: ((title)::text ~~* '%资源 0001%'::text)
         Buffers: shared hit=9
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.098 ms
-Execution Time: 0.327 ms
+Planning Time: 0.127 ms
+Execution Time: 0.296 ms
 
 === keyword_title_trgm (enable_seqscan=off) ===
-Bitmap Heap Scan on resources  (cost=21.86..25.87 rows=1 width=16) (actual time=0.016..0.017 rows=1 loops=1)
+Bitmap Heap Scan on resources  (cost=21.86..25.87 rows=1 width=16) (actual time=0.015..0.016 rows=1 loops=1)
   Recheck Cond: ((title)::text ~~* '%资源 0001%'::text)
   Heap Blocks: exact=1
   Buffers: shared hit=10
-  ->  Bitmap Index Scan on ix_resources_title_trgm  (cost=0.00..21.86 rows=1 width=0) (actual time=0.014..0.014 rows=1 loops=1)
+  ->  Bitmap Index Scan on ix_resources_title_trgm  (cost=0.00..21.86 rows=1 width=0) (actual time=0.013..0.013 rows=1 loops=1)
         Index Cond: ((title)::text ~~* '%资源 0001%'::text)
         Buffers: shared hit=9
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.090 ms
-Execution Time: 0.028 ms
+Planning Time: 0.088 ms
+Execution Time: 0.026 ms
 
 === match (default) ===
-Limit  (cost=474.26..474.31 rows=21 width=32) (actual time=2.960..2.963 rows=21 loops=1)
-  Buffers: shared hit=123
-  ->  Sort  (cost=474.26..478.87 rows=1847 width=32) (actual time=2.959..2.961 rows=21 loops=1)
+Limit  (cost=520.26..520.31 rows=21 width=32) (actual time=3.920..3.924 rows=21 loops=1)
+  Buffers: shared hit=175
+  ->  Sort  (cost=520.26..524.87 rows=1847 width=32) (actual time=3.919..3.921 rows=21 loops=1)
         Sort Key: ((SubPlan 1)) DESC, r.published_at DESC, r.id DESC
         Sort Method: top-N heapsort  Memory: 26kB
-        Buffers: shared hit=123
-        ->  Hash Join  (cost=2.90..424.46 rows=1847 width=32) (actual time=0.047..2.784 rows=1842 loops=1)
+        Buffers: shared hit=175
+        ->  Hash Join  (cost=2.90..470.46 rows=1847 width=32) (actual time=0.044..3.683 rows=1842 loops=1)
               Hash Cond: (r.publisher_id = e.id)
-              Buffers: shared hit=120
-              ->  Seq Scan on resources r  (cost=0.00..153.00 rows=1847 width=84) (actual time=0.005..0.439 rows=1842 loops=1)
+              Buffers: shared hit=166
+              ->  Seq Scan on resources r  (cost=0.00..199.00 rows=1847 width=84) (actual time=0.006..1.113 rows=1842 loops=1)
                     Filter: ((deleted_at IS NULL) AND ((status)::text = 'published'::text) AND (expire_at > now()))
                     Rows Removed by Filter: 158
-                    Buffers: shared hit=118
-              ->  Hash  (cost=2.40..2.40 rows=40 width=16) (actual time=0.013..0.014 rows=40 loops=1)
+                    Buffers: shared hit=164
+              ->  Hash  (cost=2.40..2.40 rows=40 width=16) (actual time=0.018..0.018 rows=40 loops=1)
                     Buckets: 1024  Batches: 1  Memory Usage: 10kB
                     Buffers: shared hit=2
-                    ->  Seq Scan on enterprises e  (cost=0.00..2.40 rows=40 width=16) (actual time=0.003..0.008 rows=40 loops=1)
+                    ->  Seq Scan on enterprises e  (cost=0.00..2.40 rows=40 width=16) (actual time=0.006..0.013 rows=40 loops=1)
                           Buffers: shared hit=2
               SubPlan 1
                 ->  Aggregate  (cost=0.13..0.14 rows=1 width=8) (actual time=0.001..0.001 rows=1 loops=1842)
@@ -212,32 +184,31 @@ Limit  (cost=474.26..474.31 rows=21 width=32) (actual time=2.960..2.963 rows=21 
                             Rows Removed by Filter: 2
 Planning:
   Buffers: shared hit=68
-Planning Time: 0.263 ms
-Execution Time: 2.995 ms
+Planning Time: 0.272 ms
+Execution Time: 3.957 ms
 
 === match (enable_seqscan=off) ===
-Limit  (cost=570.04..570.09 rows=21 width=32) (actual time=3.753..3.758 rows=21 loops=1)
-  Buffers: shared hit=138
-  ->  Sort  (cost=570.04..574.65 rows=1847 width=32) (actual time=3.753..3.756 rows=21 loops=1)
+Limit  (cost=582.92..582.97 rows=21 width=32) (actual time=3.190..3.194 rows=21 loops=1)
+  Buffers: shared hit=168 read=9
+  ->  Sort  (cost=582.92..587.54 rows=1847 width=32) (actual time=3.189..3.191 rows=21 loops=1)
         Sort Key: ((SubPlan 1)) DESC, r.published_at DESC, r.id DESC
         Sort Method: top-N heapsort  Memory: 26kB
-        Buffers: shared hit=138
-        ->  Hash Join  (cost=100.78..520.24 rows=1847 width=32) (actual time=0.160..3.541 rows=1842 loops=1)
+        Buffers: shared hit=168 read=9
+        ->  Hash Join  (cost=67.44..533.12 rows=1847 width=32) (actual time=0.245..3.032 rows=1842 loops=1)
               Hash Cond: (r.publisher_id = e.id)
-              Buffers: shared hit=138
-              ->  Bitmap Heap Scan on resources r  (cost=91.54..242.44 rows=1847 width=84) (actual time=0.133..0.545 rows=1842 loops=1)
-                    Recheck Cond: (((status)::text = 'published'::text) AND (expire_at > now()))
-                    Filter: (deleted_at IS NULL)
-                    Rows Removed by Filter: 35
-                    Heap Blocks: exact=118
-                    Buffers: shared hit=136
-                    ->  Bitmap Index Scan on ix_resources_visibility_hot  (cost=0.00..91.08 rows=1880 width=0) (actual time=0.120..0.120 rows=1877 loops=1)
-                          Index Cond: (((status)::text = 'published'::text) AND (expire_at > now()))
-                          Buffers: shared hit=18
-              ->  Hash  (cost=8.74..8.74 rows=40 width=16) (actual time=0.011..0.011 rows=40 loops=1)
+              Buffers: shared hit=168 read=9
+              ->  Bitmap Heap Scan on resources r  (cost=58.20..255.33 rows=1847 width=84) (actual time=0.196..0.735 rows=1842 loops=1)
+                    Recheck Cond: (((status)::text = 'published'::text) AND (deleted_at IS NULL))
+                    Filter: (expire_at > now())
+                    Rows Removed by Filter: 50
+                    Heap Blocks: exact=164
+                    Buffers: shared hit=166 read=9
+                    ->  Bitmap Index Scan on ix_resources_visible_hot  (cost=0.00..57.74 rows=1893 width=0) (actual time=0.181..0.181 rows=1892 loops=1)
+                          Buffers: shared hit=2 read=9
+              ->  Hash  (cost=8.74..8.74 rows=40 width=16) (actual time=0.026..0.027 rows=40 loops=1)
                     Buckets: 1024  Batches: 1  Memory Usage: 10kB
                     Buffers: shared hit=2
-                    ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..8.74 rows=40 width=16) (actual time=0.003..0.006 rows=40 loops=1)
+                    ->  Index Only Scan using enterprises_pkey on enterprises e  (cost=0.14..8.74 rows=40 width=16) (actual time=0.011..0.015 rows=40 loops=1)
                           Heap Fetches: 0
                           Buffers: shared hit=2
               SubPlan 1
@@ -247,6 +218,6 @@ Limit  (cost=570.04..570.09 rows=21 width=32) (actual time=3.753..3.758 rows=21 
                             Rows Removed by Filter: 2
 Planning:
   Buffers: shared hit=4
-Planning Time: 0.196 ms
-Execution Time: 3.821 ms
+Planning Time: 0.214 ms
+Execution Time: 3.249 ms
 

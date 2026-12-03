@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import uuid
 from typing import Annotated
 
@@ -21,7 +22,7 @@ from app.mini.resources.schemas import (
     ResourceListMeta,
     ResourceListResponse,
 )
-from app.mini.resources.summary import build_summary
+from app.mini.resources.summary import build_summary, scrub_contacts
 from app.mini.resources.query_service import (
     ResourceQueryService,
     StubResourceQueryService,
@@ -52,7 +53,11 @@ def get_member(
         x_member_id.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
-    if not x_member_signature or not hmac.compare_digest(expected, x_member_signature):
+    # Reject malformed signatures before comparison: compare_digest raises on
+    # non-ASCII strings, and only lowercase hex is a valid signature here.
+    if not x_member_signature or not re.fullmatch(r"[0-9a-f]{64}", x_member_signature):
+        raise ApiError(401, "INVALID_MEMBER", "会员签名无效")
+    if not hmac.compare_digest(expected, x_member_signature):
         raise ApiError(401, "INVALID_MEMBER", "会员签名无效")
     try:
         member_id = uuid.UUID(x_member_id)
@@ -145,9 +150,9 @@ def list_resources(
             id=row.resource.id,
             type=row.resource.type,
             category=row.resource.category,
-            title=row.resource.title,
-            summary=build_summary(row.resource.description),
-            tags=list(row.resource.tags or []),
+            title=scrub_contacts(row.resource.title),
+            summary=row.resource.summary_masked or build_summary(row.resource.description),
+            tags=[scrub_contacts(tag) for tag in (row.resource.tags or [])],
             cover_url=row.resource.cover_url,
             publisher=PublisherBrief(
                 id=row.publisher.id,

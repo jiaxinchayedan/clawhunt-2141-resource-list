@@ -99,6 +99,10 @@ class Resource(Base, TimestampMixin):
     category: Mapped[str] = mapped_column(String(20), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
+    # Pre-computed, contact-masked 60-character excerpt maintained by the
+    # resource module; list filtering and display both read this field so the
+    # keyword parameter cannot be used to probe masked contact details.
+    summary_masked: Mapped[str] = mapped_column(Text, nullable=False, default="")
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
     cover_url: Mapped[str | None] = mapped_column(String(500))
     publisher_id: Mapped[uuid.UUID] = mapped_column(
