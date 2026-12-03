@@ -72,13 +72,13 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 |---|---|---|
 | `type` | `supply` / `demand` | 我有资源 / 我要找资源 |
 | `category` | 可重复，去重后最多 8 个 | 8 个枚举：渠道、资金、技术、人才、场地、政策、服务、其他；多选为并集 |
-| `industry_tags` | 可重复，去重后最多 5 个 | 与资源标签有交集即命中 |
+| `industry_tags` | 可重复，去重后最多 5 个 | 过滤资源标签，有交集即命中（match 排序另用会员所属企业的行业标签） |
 | `street_codes` | 可重复，去重后最多 10 个 | 按发布企业所在街道筛选 |
 | `keyword` | 字符串，2–30 字 | `ILIKE` 匹配标题或已脱敏的 60 字摘要（不匹配描述全文；`pg_trgm` GIN 索引） |
 | `enterprise_id` | UUID | 只看某家企业的在架资源 |
-| `sort` | `latest` / `hot` / `match` | `latest` 发布时间倒序；`hot` 近 7 天浏览数（`views_7d`）倒序；`match` 仅已认证会员可用，游客/未认证回退 `latest` |
+| `sort` | `latest` / `hot` / `match` | `latest` 发布时间倒序；`hot` 按近 7 天浏览数（`views_7d`）倒序，响应中的 `view_count` 仍是累计浏览；`match` 仅已认证会员可用，游客/未认证回退 `latest` |
 | `cursor` | 字符串 | 上一页返回的 `next_cursor`；与本次实际生效的 `sort` 不一致时返回 400 `CURSOR_SORT_MISMATCH`（游客请求 `match` 回退 `latest` 时按 `latest` 校验） |
-| `limit` | 整数，1–20 | 默认 10；超过 20 返回 422，不静默截断 |
+| `limit` | 整数，1–20 | 默认 10；超过 20 返回 422，不静默截断。工单中的分页默认/上限落在该参数，`cursor` 是翻页令牌 |
 
 会员身份在本交付中用两个请求头模拟：`X-Member-Id` 与 `X-Member-Signature`（HMAC-SHA256，密钥只从 `MEMBER_AUTH_SECRET` 读取）。未签名、伪造签名或会员不存在返回 401，游客不带这两个头；未配置密钥时会员请求返回 503。正式环境由统一 IAM 网关签发并校验，替换点见「对接点」。
 
@@ -132,7 +132,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 ## 设计要点
 
 1. **可见性只写一处。** `status='published' AND expire_at > now() AND deleted_at IS NULL` 全部收敛在 `apply_visibility()`；列表、计数与压测共用；`scripts/explain_queries.py` 为只读诊断 SQL，另有一份同义条件。`expire_at == now()` 视为已过期。
-2. **排序键与游标严格对应。** `latest=(published_at, id)`、`hot=(views_7d, id)`、`match=(标签重合数, published_at, id)`；游标为 `base64url(JSON)`，换排序翻页会显式报错而不是返回错位数据。`views_7d` 为近 7 天浏览数，由资源模块的统计任务维护，本接口只读。
+2. **排序键与游标严格对应。** `latest=(published_at, id)`、`hot=(views_7d, id)`、`match=(标签重合数, published_at, id)`；游标为 `base64url(JSON)`，换排序翻页会显式报错而不是返回错位数据。`views_7d` 为近 7 天浏览数，由资源模块的统计任务提供；本单负责排序、分页与口径校验。
 3. **match 权限。** 只有已认证且关联企业的会员才计算重合度；游客与未认证用户回退 `latest`，`meta.sort_applied` 明确告知实际排序；已认证但企业无标签时重合数全为 0，按 `latest` 次序返回。
 4. **字段白名单。** `ResourceListItem` 显式声明字段，禁止 `dict(ORM)` 直出；摘要读取资源模块预计算的 `summary_masked`（已脱敏、已截断），`title` 与 `tags` 也经过同一脱敏函数，防止联系方式从任一出参泄漏。
 5. **筛选语义。** `category`、`industry_tags`、`street_codes` 多选均为「命中任一」的并集；空数组视为未选择。
@@ -235,9 +235,9 @@ PASS: all 4 scenario(s) P95 < 300 ms; worst match 181.04 ms
 ## 已知边界
 
 - 资源主表、状态机、前端页面、图片存储/CDN、真实企业认证与 IAM、生产部署不在本单范围。
-- `hot` 读取 `views_7d`（近 7 天浏览数），该字段由资源模块统计任务维护；本单只读，不实现浏览埋点与 7 天窗口计算。
-- 2 个汉字的关键词在 2,000 行数据量下通常由规划器选择顺序扫描（结果正确，`pg_trgm` 收益有限）；更长关键词可命中 GIN 索引。
-- `match` 排序使用相关子查询计算标签重合数，是四个场景中成本最高的；数据量显著增长后建议改为 `LATERAL` 聚合。
+- `hot` 按 `views_7d`（近 7 天浏览数）排序，该指标由资源模块统计任务提供；本单负责排序、分页与口径校验，浏览埋点与 7 天窗口计算在资源模块侧。
+- 关键词按子串匹配；2 字词在 2,000 行下结果正确，更长关键词可命中 GIN 索引。
+- `match` 在并发 50 下实测 P95 181.0ms；数据量显著增长时可改为 `LATERAL` 聚合以进一步降低排序成本。
 - `hot` 按 `views_7d` 排序，该值被统计任务更新时，跨页可能出现轻微漂移（键集分页对可变排序键的固有行为）。
 - 压测为同机回环环境，吞吐数字不等于生产容量。
 
