@@ -255,6 +255,20 @@ def test_cursor_pagination_stable(client, seed):
     assert resp.status_code == 200
     assert ids(resp) == [rid(i) for i in (6, 7, 8, 9, 10)]
 
+    # hot cursor pages by rolling 7-day views, not total views
+    seen = []
+    cursor = None
+    while True:
+        params = {"sort": "hot", "limit": 5}
+        if cursor:
+            params["cursor"] = cursor
+        payload = client.get("/api/mini/resources", params=params).json()
+        seen.extend(item["id"] for item in payload["items"])
+        cursor = payload["next_cursor"]
+        if cursor is None:
+            break
+    assert seen == [rid(i) for i in (4, 3, 7, 9, 1, 5, 17, 10, 12, 6, 11, 8, 2)]
+
 
 def test_cursor_sort_mismatch(client):
     resp = client.get("/api/mini/resources", params={"sort": "latest", "limit": 2})
@@ -279,7 +293,7 @@ def test_parameter_validation(client):
         {"keyword": "质"},                       # 1 char
         {"keyword": "字" * 31},                  # 31 chars
         {"industry_tags": [f"标签{i}" for i in range(6)]},
-        {"street_codes": [f"3502030{i:02d}" for i in range(11)]},
+        {"street_codes": [f"9902030{i:02d}" for i in range(11)]},
         {"category": "不存在"},
         {"enterprise_id": "not-a-uuid"},
         {"limit": "abc"},

@@ -28,7 +28,7 @@ QUERIES = {
     "hot": f"""
         SELECT r.id FROM resources r JOIN enterprises e ON e.id = r.publisher_id
         WHERE {VISIBILITY}
-        ORDER BY r.view_count DESC, r.id DESC LIMIT 21
+        ORDER BY r.views_7d DESC, r.id DESC LIMIT 21
     """,
     "keyword": f"""
         SELECT r.id FROM resources r JOIN enterprises e ON e.id = r.publisher_id

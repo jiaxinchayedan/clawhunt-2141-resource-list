@@ -74,7 +74,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 | `keyword` | 字符串，2–30 字 | `ILIKE` 匹配标题或摘要（`pg_trgm` GIN 索引） |
 | `enterprise_id` | UUID | 只看某家企业的在架资源 |
 | `sort` | `latest` / `hot` / `match` | `latest` 发布时间倒序；`hot` 近 7 天浏览数（`views_7d`）倒序；`match` 仅已认证会员可用，游客/未认证回退 `latest` |
-| `cursor` | 字符串 | 上一页返回的 `next_cursor`；与本次 `sort` 不一致返回 400 `CURSOR_SORT_MISMATCH` |
+| `cursor` | 字符串 | 上一页返回的 `next_cursor`；与本次实际生效的 `sort` 不一致时返回 400 `CURSOR_SORT_MISMATCH`（游客请求 `match` 回退 `latest` 时按 `latest` 校验） |
 | `limit` | 整数，1–20 | 默认 10；超过 20 返回 422，不静默截断 |
 
 会员身份在本交付中用请求头 `X-Member-Id` 模拟；正式环境由统一 IAM 中间件注入，替换点见「对接点」。
@@ -183,7 +183,7 @@ pytest -q
 ```
 $ pytest -q
 ...........                                                              [100%]
-11 passed in 0.56s
+11 passed in 0.71s
 ```
 
 ```

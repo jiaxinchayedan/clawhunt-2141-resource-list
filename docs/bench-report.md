@@ -55,14 +55,15 @@
 
 完整输出见 [`explain.txt`](explain.txt)。
 
-- `latest` 默认计划：`Seq Scan on resources (rows=1842)`，Execution Time 1.20 ms。
+- `latest` 默认计划：`Seq Scan on resources (rows=1842)`，Execution Time 1.33 ms。
   2,000 行时全表扫描成本更低，规划器选择顺序扫描是合理的。
-- `latest` 设置 `enable_seqscan=off` 后：`Bitmap Index Scan on ix_resources_visibility_hot`，Execution Time 1.21 ms。
+- `latest` 设置 `enable_seqscan=off` 后：`Bitmap Index Scan on ix_resources_visibility_hot`，Execution Time 1.15 ms。
   说明 `(status, expire_at, views_7d DESC, id DESC)` 索引路径可用。
+- `hot` 默认计划：`Sort Key: r.views_7d DESC, r.id DESC`，Execution Time 0.90 ms，排序键与接口口径一致。
 - 标题关键词 `ILIKE '%资源 0001%'`：默认计划即为
   `Bitmap Heap Scan on resources` → `Bitmap Index Scan on ix_resources_title_trgm`，
-  命中 1 行，Execution Time 0.33 ms。说明 `pg_trgm` GIN 索引在选择性足够的查询上会被规划器直接选中。
-- `match` 默认计划 Execution Time 3.01 ms；该场景使用相关子查询统计标签重合数，是四个场景中成本最高的，符合 P95 最高的观测。
+  命中 1 行，Execution Time 0.45 ms。说明 `pg_trgm` GIN 索引在选择性足够的查询上会被规划器直接选中。
+- `match` 默认计划 Execution Time 3.55 ms；该场景使用相关子查询统计标签重合数，是四个场景中成本最高的，符合 P95 最高的观测。
 
 ## 已知边界
 
