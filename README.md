@@ -29,15 +29,17 @@ app/
     visibility.py              唯一可见性口径
 migrations/versions/0001_resource_list.py
 tests/                        pytest 验收测试
-scripts/                      seed / bench / explain
+scripts/                      seed / bench / explain / verify_all.sh
 docs/                         压测报告与 EXPLAIN 原始输出
+docker-compose.yml            本地 PostgreSQL 16
 ```
 
 ## 快速开始
 
 ```bash
-# 1. 准备 PostgreSQL 16，并确保当前角色可创建扩展
-createdb clawhunt
+# 1. 准备 PostgreSQL 16（二选一）
+docker compose up -d db          # 自带 PostgreSQL 16 容器
+# 或使用已有实例：createdb clawhunt
 
 # 2. 安装依赖
 python -m venv .venv
@@ -160,6 +162,12 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 pytest -q
 ```
 
+一键自检（迁移 → pytest → 灌 2000 条 → 起服务 → 并发 50 压测）：
+
+```bash
+bash scripts/verify_all.sh
+```
+
 客户侧前置条件：PostgreSQL 16、可创建数据库与扩展的账号（`CREATE EXTENSION pg_trgm`）、Python 3.11+；若数据库不在默认端口/账号，设置 `DATABASE_URL` 与 `TEST_DATABASE_URL`。本单不涉及向量检索（统一技术约定中的 pgvector）与 Redis，关键词检索使用 `pg_trgm`。
 
 `tests/conftest.py` 会按 `TEST_DATABASE_URL`（缺省 `postgresql+psycopg://postgres:postgres@127.0.0.1:5432/clawhunt_test`）创建测试库、启用 `pg_trgm` 并重建表结构。
@@ -168,9 +176,18 @@ pytest -q
 
 | 测试 | 对应验收 |
 |---|---|
-| `test_six_filters` | 类型、分类、行业、街道、关键词、企业 6 种筛选，含组合筛选 |
+| `test_filter_type` | 类型筛选（supply） |
+| `test_filter_category` | 分类筛选（资金） |
+| `test_filter_industry_tags` | 行业标签筛选（人才） |
+| `test_filter_street_codes` | 街道筛选（企业所在街道） |
+| `test_filter_keyword` | 关键词筛选（标题/摘要） |
+| `test_filter_enterprise` | 企业筛选 |
+| `test_filter_combined` | 多条件组合筛选 |
 | `test_multi_select_union` | 分类、行业、街道多选取并集（反例：若误用交集则为空集） |
-| `test_three_sorts` | latest / hot（近 7 天浏览）/ match；游客与未认证回退；企业无标签 |
+| `test_sort_latest` | latest 发布时间倒序 |
+| `test_sort_hot` | hot 按近 7 天浏览数倒序（累计浏览不计入） |
+| `test_sort_match` | match 按标签重合数倒序 |
+| `test_sort_match_fallback` | 游客/未认证回退 latest；企业无标签按 latest 次序 |
 | `test_excludes_unpublished_expired_deleted` | 审核中、已下架、已过期、已软删除均不出现；未来到期仍出现 |
 | `test_response_field_whitelist` | 11 键白名单、60 字摘要、整段响应无手机号/邮箱/微信号 |
 | `test_page_size_bounds` | 默认 10、最大 20、越界 422 |
@@ -186,7 +203,7 @@ pytest -q
 ```
 $ pytest -q
 ...........                                                              [100%]
-12 passed in 0.63s
+21 passed in 0.72s
 ```
 
 ```

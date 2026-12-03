@@ -48,56 +48,63 @@ def ids(resp) -> list[str]:
     return [item["id"] for item in resp.json()["items"]]
 
 
-def test_six_filters(client, seed):
-    # type
+def test_filter_type(client, seed):
     resp = client.get("/api/mini/resources", params={"type": "supply", "limit": 20})
     assert resp.status_code == 200
     assert {i["type"] for i in resp.json()["items"]} == {"supply"}
     assert set(ids(resp)) == {rid(i) for i in (1, 3, 4, 6, 8, 10, 12, 17)}
 
-    # category (multi-select union)
+
+def test_filter_category(client, seed):
     resp = client.get("/api/mini/resources", params={"category": "资金", "limit": 20})
     assert set(ids(resp)) == {rid(2), rid(10)}
 
-    # industry_tags (overlap)
+
+def test_filter_industry_tags(client, seed):
     resp = client.get("/api/mini/resources", params={"industry_tags": "人才", "limit": 20})
     assert set(ids(resp)) == {rid(1), rid(5), rid(12)}
 
-    # street_codes (publisher street)
+
+def test_filter_street_codes(client, seed):
     resp = client.get(
         "/api/mini/resources",
         params={"street_codes": seed["enterprises"]["e2"].street_code, "limit": 20},
     )
     assert set(ids(resp)) == {rid(2), rid(10)}
 
-    # keyword (title or description), 2 chars minimum
+
+def test_filter_keyword(client, seed):
     resp = client.get("/api/mini/resources", params={"keyword": "质检", "limit": 20})
     assert set(ids(resp)) == {rid(1), rid(9)}
 
-    # enterprise_id
+
+def test_filter_enterprise(client, seed):
     resp = client.get(
         "/api/mini/resources",
         params={"enterprise_id": str(seed["enterprises"]["e3"].id), "limit": 20},
     )
     assert set(ids(resp)) == {rid(1), rid(5), rid(12)}
 
-    # combined filters
+
+def test_filter_combined(client, seed):
     resp = client.get(
         "/api/mini/resources", params={"type": "demand", "category": "资金", "limit": 20}
     )
     assert set(ids(resp)) == {rid(2)}
 
 
-def test_three_sorts(client, seed):
-    # latest: published_at desc
+def test_sort_latest(client, seed):
     resp = client.get("/api/mini/resources", params={"sort": "latest", "limit": 3})
     assert ids(resp) == [rid(1), rid(2), rid(3)]
 
-    # hot: rolling 7-day views desc (r2 has 300 total views but only 10 in 7d)
+
+def test_sort_hot(client, seed):
+    # r2 has 300 total views but only 10 in the last 7 days; hot must not rank it second.
     resp = client.get("/api/mini/resources", params={"sort": "hot", "limit": 3})
     assert ids(resp) == [rid(4), rid(3), rid(7)]
 
-    # match: tag overlap desc, then published_at desc
+
+def test_sort_match(client, seed):
     headers = seed["member_headers"]["verified_e3"]
     resp = client.get(
         "/api/mini/resources", params={"sort": "match", "limit": 4}, headers=headers
@@ -106,6 +113,8 @@ def test_three_sorts(client, seed):
     assert resp.json()["meta"]["sort_applied"] == "match"
     assert ids(resp) == [rid(1), rid(5), rid(9), rid(12)]
 
+
+def test_sort_match_fallback(client, seed):
     # guest asking for match falls back to latest
     resp = client.get("/api/mini/resources", params={"sort": "match", "limit": 3})
     assert resp.json()["meta"]["sort_requested"] == "match"
@@ -119,7 +128,7 @@ def test_three_sorts(client, seed):
     )
     assert resp.json()["meta"]["sort_applied"] == "latest"
 
-    # verified member whose enterprise has no tags: match applies and all scores are 0
+    # verified member whose enterprise has no tags: match applies, all scores 0
     headers = seed["member_headers"]["verified_no_tags"]
     resp = client.get(
         "/api/mini/resources", params={"sort": "match", "limit": 3}, headers=headers
