@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -12,6 +14,7 @@ TEST_DATABASE_URL = os.getenv(
     "postgresql+psycopg://postgres:postgres@127.0.0.1:5432/clawhunt_test",
 )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ.setdefault("MEMBER_AUTH_SECRET", "test-member-secret")
 
 import psycopg  # noqa: E402
 import pytest  # noqa: E402
@@ -192,15 +195,24 @@ def seed() -> dict:
         db.add_all(resources)
         db.commit()
 
+        def signed_headers(member_id: uuid.UUID) -> dict[str, str]:
+            value = str(member_id)
+            signature = hmac.new(
+                os.environ["MEMBER_AUTH_SECRET"].encode("utf-8"),
+                value.encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+            return {"X-Member-Id": value, "X-Member-Signature": signature}
+
         return {
             "enterprises": {"e1": e1, "e2": e2, "e3": e3, "e4": e4, "e5": e5, "e6": e6},
             "members": members,
             "resources": {f"r{i}": resources[i - 1] for i in range(1, 18)},
             "member_headers": {
-                "verified_e3": str(members["verified_e3"].id),
-                "unverified_e3": str(members["unverified_e3"].id),
-                "verified_no_tags": str(members["verified_no_tags"].id),
-                "verified_no_ent": str(members["verified_no_ent"].id),
+                "verified_e3": signed_headers(members["verified_e3"].id),
+                "unverified_e3": signed_headers(members["unverified_e3"].id),
+                "verified_no_tags": signed_headers(members["verified_no_tags"].id),
+                "verified_no_ent": signed_headers(members["verified_no_ent"].id),
             },
         }
 

@@ -15,8 +15,11 @@ before the server does, which would report the client's queueing as API latency.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import math
+import os
 import threading
 import time
 import uuid
@@ -29,14 +32,22 @@ import httpx
 NAMESPACE = uuid.UUID("9b6c1e2a-2141-4c00-9a00-000000002141")
 VERIFIED_MEMBER = str(uuid.uuid5(NAMESPACE, "member-1"))
 
+
+def match_headers() -> dict[str, str]:
+    secret = os.getenv("MEMBER_AUTH_SECRET", "")
+    if not secret:
+        raise SystemExit("MEMBER_AUTH_SECRET is required for the match scenario")
+    signature = hmac.new(
+        secret.encode("utf-8"), VERIFIED_MEMBER.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    return {"X-Member-Id": VERIFIED_MEMBER, "X-Member-Signature": signature}
+
+
 SCENARIOS = {
     "latest": {"params": {"sort": "latest", "limit": 20}, "headers": {}},
     "hot": {"params": {"sort": "hot", "limit": 20}, "headers": {}},
     "keyword": {"params": {"keyword": "质检", "limit": 20}, "headers": {}},
-    "match": {
-        "params": {"sort": "match", "limit": 20},
-        "headers": {"X-Member-Id": VERIFIED_MEMBER},
-    },
+    "match": {"params": {"sort": "match", "limit": 20}, "headers": "signed"},
 }
 
 
@@ -51,6 +62,7 @@ def percentile(values: list[float], pct: float) -> float:
 def run_scenario(base_url: str, name: str, requests: int, concurrency: int,
                  warmup: int) -> dict:
     cfg = SCENARIOS[name]
+    headers = match_headers() if cfg["headers"] == "signed" else cfg["headers"]
     latencies: list[float] = []
     statuses: dict[int, int] = {}
     lock = threading.Lock()
@@ -78,7 +90,7 @@ def run_scenario(base_url: str, name: str, requests: int, concurrency: int,
     with httpx.Client(base_url=base_url, timeout=15.0, trust_env=False) as warm_client:
         for _ in range(warmup):
             resp = warm_client.get("/api/mini/resources", params=cfg["params"],
-                                   headers=cfg["headers"])
+                                   headers=headers)
             resp.raise_for_status()
 
         def one() -> None:
@@ -87,7 +99,7 @@ def run_scenario(base_url: str, name: str, requests: int, concurrency: int,
             try:
                 resp = client.get(
                     "/api/mini/resources", params=cfg["params"],
-                    headers=cfg["headers"],
+                    headers=headers,
                 )
                 status = resp.status_code
             except Exception:

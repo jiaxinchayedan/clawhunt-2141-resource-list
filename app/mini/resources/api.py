@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
 from app.errors import ApiError
 from app.mini.resources.cursor import CursorError, decode_cursor
@@ -31,10 +34,26 @@ router = APIRouter(prefix="/api/mini", tags=["mini-resources"])
 def get_member(
     db: Annotated[Session, Depends(get_db)],
     x_member_id: Annotated[str | None, Header(alias="X-Member-Id")] = None,
+    x_member_signature: Annotated[str | None, Header(alias="X-Member-Signature")] = None,
 ) -> Member | None:
-    """Resolve the caller. No header means guest traffic from the mini program."""
+    """Resolve the caller.
+
+    No header means guest traffic. A member header must be accompanied by an
+    HMAC-SHA256 signature issued by the gateway; this stub deliberately refuses
+    unsigned or forged member ids. In production the same two headers are
+    replaced by the unified IAM middleware.
+    """
     if not x_member_id:
         return None
+    if not settings.member_auth_secret:
+        raise ApiError(503, "AUTH_NOT_CONFIGURED", "会员认证密钥未配置")
+    expected = hmac.new(
+        settings.member_auth_secret.encode("utf-8"),
+        x_member_id.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    if not x_member_signature or not hmac.compare_digest(expected, x_member_signature):
+        raise ApiError(401, "INVALID_MEMBER", "会员签名无效")
     try:
         member_id = uuid.UUID(x_member_id)
     except ValueError as exc:

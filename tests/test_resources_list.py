@@ -97,7 +97,7 @@ def test_three_sorts(client, seed):
     assert ids(resp) == [rid(4), rid(3), rid(7)]
 
     # match: tag overlap desc, then published_at desc
-    headers = {"X-Member-Id": seed["member_headers"]["verified_e3"]}
+    headers = seed["member_headers"]["verified_e3"]
     resp = client.get(
         "/api/mini/resources", params={"sort": "match", "limit": 4}, headers=headers
     )
@@ -112,14 +112,14 @@ def test_three_sorts(client, seed):
     assert ids(resp) == [rid(1), rid(2), rid(3)]
 
     # unverified member also falls back to latest
-    headers = {"X-Member-Id": seed["member_headers"]["unverified_e3"]}
+    headers = seed["member_headers"]["unverified_e3"]
     resp = client.get(
         "/api/mini/resources", params={"sort": "match", "limit": 3}, headers=headers
     )
     assert resp.json()["meta"]["sort_applied"] == "latest"
 
     # verified member whose enterprise has no tags: match applies and all scores are 0
-    headers = {"X-Member-Id": seed["member_headers"]["verified_no_tags"]}
+    headers = seed["member_headers"]["verified_no_tags"]
     resp = client.get(
         "/api/mini/resources", params={"sort": "match", "limit": 3}, headers=headers
     )
@@ -127,7 +127,7 @@ def test_three_sorts(client, seed):
     assert ids(resp) == [rid(1), rid(2), rid(3)]
 
     # verified member without an enterprise: fallback to latest
-    headers = {"X-Member-Id": seed["member_headers"]["verified_no_ent"]}
+    headers = seed["member_headers"]["verified_no_ent"]
     resp = client.get(
         "/api/mini/resources", params={"sort": "match", "limit": 3}, headers=headers
     )
@@ -191,6 +191,20 @@ def test_response_field_whitelist(client, seed):
     assert not WECHAT.search(body)
 
 
+def test_member_header_requires_valid_signature(client, seed):
+    member_id = seed["member_headers"]["verified_e3"]["X-Member-Id"]
+    for headers in (
+        {"X-Member-Id": member_id},
+        {"X-Member-Id": member_id, "X-Member-Signature": "0" * 64},
+        {"X-Member-Id": member_id, "X-Member-Signature": "forged"},
+    ):
+        resp = client.get(
+            "/api/mini/resources", params={"sort": "match"}, headers=headers
+        )
+        assert resp.status_code == 401
+        assert resp.json()["error"]["code"] == "INVALID_MEMBER"
+
+
 def test_page_size_bounds(client):
     resp = client.get("/api/mini/resources")
     assert len(resp.json()["items"]) == 10
@@ -227,7 +241,7 @@ def test_cursor_pagination_stable(client, seed):
     assert len(seen) == len(set(seen)) == 13
 
     # match sort pages through the same stable order
-    headers = {"X-Member-Id": seed["member_headers"]["verified_e3"]}
+    headers = seed["member_headers"]["verified_e3"]
     seen = []
     cursor = None
     while True:

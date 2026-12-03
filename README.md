@@ -46,6 +46,7 @@ pip install -r requirements.txt
 
 # 3. 配置连接（只使用环境变量，不要提交真实连接串）
 export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/clawhunt"
+export MEMBER_AUTH_SECRET="replace-with-a-random-secret"
 
 # 4. 建表与索引（含 CREATE EXTENSION pg_trgm）
 alembic upgrade head
@@ -77,7 +78,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 | `cursor` | 字符串 | 上一页返回的 `next_cursor`；与本次实际生效的 `sort` 不一致时返回 400 `CURSOR_SORT_MISMATCH`（游客请求 `match` 回退 `latest` 时按 `latest` 校验） |
 | `limit` | 整数，1–20 | 默认 10；超过 20 返回 422，不静默截断 |
 
-会员身份在本交付中用请求头 `X-Member-Id` 模拟；正式环境由统一 IAM 中间件注入，替换点见「对接点」。
+会员身份在本交付中用两个请求头模拟：`X-Member-Id` 与 `X-Member-Signature`（HMAC-SHA256，密钥只从 `MEMBER_AUTH_SECRET` 读取）。未签名、伪造签名或会员不存在返回 401，游客不带这两个头；未配置密钥时会员请求返回 503。正式环境由统一 IAM 网关签发并校验，替换点见「对接点」。
 
 ### 响应
 
@@ -122,7 +123,8 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 |---|---|---|
 | 400 | `CURSOR_SORT_MISMATCH` | 游标与本次 `sort` 不一致 |
 | 400 | `INVALID_CURSOR` | 游标格式损坏 |
-| 401 | `INVALID_MEMBER` | `X-Member-Id` 非法或会员不存在 |
+| 401 | `INVALID_MEMBER` | 会员标识非法、签名无效或会员不存在 |
+| 503 | `AUTH_NOT_CONFIGURED` | 未配置 `MEMBER_AUTH_SECRET` 却携带会员头 |
 | 422 | `VALIDATION_ERROR` | 参数枚举、长度、数量、`limit` 越界 |
 
 ## 设计要点
@@ -147,7 +149,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 
 1. 实现 `ResourceQueryService.list_resources(...)`（`app/mini/resources/query_service.py` 中的 Protocol），返回 `ResourceRow(resource, publisher, overlap)`。
 2. 在 `app/mini/resources/api.py` 的 `get_query_service()` 返回新实现。
-3. 把 `X-Member-Id` 依赖替换为统一 IAM 中间件；`match` 所需的会员企业标签从认证上下文读取。
+3. 把 `X-Member-Id` / `X-Member-Signature` 依赖替换为统一 IAM 中间件；`match` 所需的会员企业标签从认证上下文读取。
 
 查询服务不负责状态机流转，只读 `published` 且在架的数据。
 
@@ -175,6 +177,7 @@ pytest -q
 | `test_cursor_pagination_stable` | latest、match 与游客 match 回退的翻页无重复、无遗漏、末页 `next_cursor=null` |
 | `test_cursor_sort_mismatch` | 换排序使用旧游标返回 400 |
 | `test_parameter_validation` | 关键词长度、标签数量、街道数量、枚举、UUID、limit |
+| `test_member_header_requires_valid_signature` | 未签名/伪造签名的会员头返回 401 |
 | `test_keyword_matches_title_and_description` | 关键词分别命中标题与描述 |
 | `test_keyword_wildcards_are_escaped` | `%`/`_` 按字面量处理，不退化为全表匹配 |
 
@@ -183,7 +186,7 @@ pytest -q
 ```
 $ pytest -q
 ...........                                                              [100%]
-11 passed in 0.71s
+12 passed in 0.62s
 ```
 
 ```
@@ -199,12 +202,14 @@ exit code 0
 
 ```
 scenario        P50      P95      P99      max     err      rps
-latest        54.0    111.6    159.6    299.3   0.00%    608.4
-hot           47.8    125.0    261.2    380.4   0.00%    604.3
-keyword       57.3    125.9    188.1    312.3   0.00%    525.2
-match         60.7    149.7    375.3    752.1   0.00%    381.0
-PASS: primary P95 111.59 ms < 300 ms
+latest        54.7     94.5    135.8    308.3   0.00%    687.0
+hot           55.0    106.5    144.4    198.2   0.00%    643.8
+keyword       54.5    122.2    199.0    286.1   0.00%    609.2
+match         68.4    178.1    547.3    687.4   0.00%    446.1
+PASS: primary P95 94.54 ms < 300 ms
 ```
+
+压测的 `match` 场景需要在客户端与服务端使用相同的 `MEMBER_AUTH_SECRET`（脚本据此生成会员签名）。
 
 完整方法、无索引基线与 EXPLAIN 计划见 [`docs/bench-report.md`](docs/bench-report.md)，原始输出见 `docs/bench-raw*.json` 与 `docs/explain.txt`。
 
