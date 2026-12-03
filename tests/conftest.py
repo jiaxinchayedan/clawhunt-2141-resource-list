@@ -67,7 +67,8 @@ def _ent(n: int, short: str, street_code: str, street_name: str, verified: bool,
 
 def _res(n: int, *, type_: str, category: str, title: str, description: str,
          tags: list[str], publisher: Enterprise, minutes_ago: int, views: int,
-         status: str = "published", expire_at: datetime | None = None,
+         views_7d: int | None = None, status: str = "published",
+         expire_at: datetime | None = None,
          deleted_at: datetime | None = None) -> Resource:
     return Resource(
         id=uuid.UUID(int=1000 + n),
@@ -82,6 +83,7 @@ def _res(n: int, *, type_: str, category: str, title: str, description: str,
         publisher_id=publisher.id,
         status=status,
         view_count=views,
+        views_7d=views if views_7d is None else views_7d,
         published_at=BASE - timedelta(minutes=minutes_ago),
         expire_at=expire_at or (NOW + timedelta(days=30)),
         deleted_at=deleted_at,
@@ -95,12 +97,12 @@ def seed() -> dict:
         db.query(Member).delete()
         db.query(Enterprise).delete()
 
-        e1 = _ent(1, "样例科技", "350203001", "示例软件园", True, ["技术", "资金"])
-        e2 = _ent(2, "样例资本", "350203002", "示例金融街", True, ["资金", "服务"])
-        e3 = _ent(3, "样例智造", "350211001", "示例智造园", True, ["技术", "人才"])
-        e4 = _ent(4, "样例文创", "350206001", "示例文创街", True, ["服务", "场地"])
-        e5 = _ent(5, "样例咨询", "350203003", "示例咨询路", True, ["服务", "政策"])
-        e6 = _ent(6, "样例空标签", "350203004", "示例无名路", True, [])
+        e1 = _ent(1, "样例科技", "990203001", "示例软件园", True, ["技术", "资金"])
+        e2 = _ent(2, "样例资本", "990203002", "示例金融街", True, ["资金", "服务"])
+        e3 = _ent(3, "样例智造", "990211001", "示例智造园", True, ["技术", "人才"])
+        e4 = _ent(4, "样例文创", "990206001", "示例文创街", True, ["服务", "场地"])
+        e5 = _ent(5, "样例咨询", "990203003", "示例咨询路", True, ["服务", "政策"])
+        e6 = _ent(6, "样例空标签", "990203004", "示例无名路", True, [])
         db.add_all([e1, e2, e3, e4, e5, e6])
         db.flush()
 
@@ -131,13 +133,16 @@ def seed() -> dict:
                  tags=["技术", "人才"], publisher=e3, minutes_ago=0, views=120),
             _res(2, type_="demand", category="资金", title="寻求产业基金合作",
                  description="寻找产业基金共同投资智能制造项目，单笔规模可谈。",
-                 tags=["资金", "服务"], publisher=e2, minutes_ago=10, views=300),
-            _res(3, type_="supply", category="场地", title="观音山共享办公",
+                 tags=["资金", "服务"], publisher=e2, minutes_ago=10, views=300,
+                 views_7d=10),
+            _res(3, type_="supply", category="场地", title="示例共享办公",
                  description="提供精装共享办公工位，可按月租用，含会议室。",
-                 tags=["场地", "服务"], publisher=e4, minutes_ago=20, views=50),
+                 tags=["场地", "服务"], publisher=e4, minutes_ago=20, views=50,
+                 views_7d=400),
             _res(4, type_="supply", category="服务", title="品牌出海咨询服务",
                  description="提供东南亚市场品牌落地与合规咨询服务。",
-                 tags=["服务", "政策"], publisher=e5, minutes_ago=30, views=500),
+                 tags=["服务", "政策"], publisher=e5, minutes_ago=30, views=500,
+                 views_7d=450),
             _res(5, type_="demand", category="人才", title="招聘嵌入式工程师",
                  description="招聘嵌入式工程师，负责边缘设备固件开发与调试。",
                  tags=["人才", "技术"], publisher=e3, minutes_ago=40, views=80),
@@ -146,7 +151,8 @@ def seed() -> dict:
                  tags=["政策", "服务"], publisher=e5, minutes_ago=50, views=30),
             _res(7, type_="demand", category="渠道", title="寻找华东渠道伙伴",
                  description="寻找华东区域渠道合作伙伴，共拓工业软件市场。",
-                 tags=["渠道"], publisher=e1, minutes_ago=60, views=200),
+                 tags=["渠道"], publisher=e1, minutes_ago=60, views=200,
+                 views_7d=380),
             _res(8, type_="supply", category="其他", title="园区食堂招商",
                  description="园区食堂档口招商，面向团餐与轻食品牌。",
                  tags=["其他"], publisher=e4, minutes_ago=70, views=10),

@@ -37,7 +37,7 @@ QUERIES = {
         ORDER BY r.published_at DESC, r.id DESC LIMIT 21
     """,
     "keyword_title_trgm": """
-        SELECT id FROM resources WHERE title ILIKE '%工业视觉%'
+        SELECT id FROM resources WHERE title ILIKE '%资源 0001%'
     """,
     "match": f"""
         SELECT r.id,

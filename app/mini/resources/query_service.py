@@ -97,7 +97,7 @@ class StubResourceQueryService:
             elif applied_sort == "hot":
                 next_cursor = encode_cursor(
                     sort="hot",
-                    key=resource.view_count,
+                    key=resource.views_7d,
                     resource_id=resource.id,
                 )
             else:
@@ -142,8 +142,8 @@ def _cursor_predicate(sort: str, cursor, overlap_expr: ColumnElement | None):
     if sort == "hot":
         key = int(cursor.key)
         return or_(
-            Resource.view_count < key,
-            and_(Resource.view_count == key, Resource.id < resource_id),
+            Resource.views_7d < key,
+            and_(Resource.views_7d == key, Resource.id < resource_id),
         )
     assert overlap_expr is not None and cursor.published_at is not None
     return or_(
@@ -165,7 +165,7 @@ def _apply_order(stmt: Select, sort: str, overlap_expr: ColumnElement | None) ->
     if sort == "latest":
         return stmt.order_by(Resource.published_at.desc(), Resource.id.desc())
     if sort == "hot":
-        return stmt.order_by(Resource.view_count.desc(), Resource.id.desc())
+        return stmt.order_by(Resource.views_7d.desc(), Resource.id.desc())
     assert overlap_expr is not None
     return stmt.order_by(
         overlap_expr.desc(),

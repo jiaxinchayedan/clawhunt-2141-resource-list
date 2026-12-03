@@ -73,7 +73,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 | `street_codes` | 可重复，最多 10 个 | 按发布企业所在街道筛选 |
 | `keyword` | 字符串，2–30 字 | `ILIKE` 匹配标题或摘要（`pg_trgm` GIN 索引） |
 | `enterprise_id` | UUID | 只看某家企业的在架资源 |
-| `sort` | `latest` / `hot` / `match` | 默认 `latest`；`match` 仅已认证会员可用，游客/未认证回退 `latest` |
+| `sort` | `latest` / `hot` / `match` | `latest` 发布时间倒序；`hot` 近 7 天浏览数（`views_7d`）倒序；`match` 仅已认证会员可用，游客/未认证回退 `latest` |
 | `cursor` | 字符串 | 上一页返回的 `next_cursor`；与本次 `sort` 不一致返回 400 `CURSOR_SORT_MISMATCH` |
 | `limit` | 整数，1–20 | 默认 10；超过 20 返回 422，不静默截断 |
 
@@ -128,7 +128,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 ## 设计要点
 
 1. **可见性只写一处。** `status='published' AND expire_at > now() AND deleted_at IS NULL` 全部收敛在 `apply_visibility()`；列表、计数、压测共用。`expire_at == now()` 视为已过期。
-2. **排序键与游标严格对应。** `latest=(published_at, id)`、`hot=(view_count, id)`、`match=(标签重合数, published_at, id)`；游标为 `base64url(JSON)`，换排序翻页会显式报错而不是返回错位数据。
+2. **排序键与游标严格对应。** `latest=(published_at, id)`、`hot=(views_7d, id)`、`match=(标签重合数, published_at, id)`；游标为 `base64url(JSON)`，换排序翻页会显式报错而不是返回错位数据。`views_7d` 为近 7 天浏览数，由资源模块的统计任务维护，本接口只读。
 3. **match 权限。** 只有已认证且关联企业的会员才计算重合度；游客与未认证用户回退 `latest`，`meta.sort_applied` 明确告知实际排序；已认证但企业无标签时重合数全为 0，按 `latest` 次序返回。
 4. **字段白名单。** `ResourceListItem` 显式声明字段，禁止 `dict(ORM)` 直出；摘要脱敏后再截断，防止联系方式从摘要泄漏。
 5. **筛选语义。** `category`、`industry_tags`、`street_codes` 多选均为「命中任一」的并集；空数组视为未选择。
@@ -137,7 +137,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 
 本仓库的 `resources` / `enterprises` / `members` 是桩表，字段契约如下，替换为真实服务时保持同名同义即可：
 
-**resources**：`id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`type`、`category`、`title`、`description`、`tags`(text[])、`cover_url`、`publisher_id`、`status`(`published`/`pending_review`/`offline`)、`view_count`、`published_at`、`expire_at`。
+**resources**：`id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`type`、`category`、`title`、`description`、`tags`(text[])、`cover_url`、`publisher_id`、`status`(`published`/`pending_review`/`offline`)、`view_count`（累计浏览）、`views_7d`（近 7 天浏览，统计任务维护）、`published_at`、`expire_at`。
 
 **enterprises**：`id`、`org_id`、`site_id`、`short_name`、`logo_url`、`street_code`、`street_name`、`verified`、`industry_tags`(text[])、审计字段。
 
@@ -154,9 +154,11 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 ## 测试
 
 ```bash
-# 需要一个可创建数据库的 PostgreSQL 账号；测试库默认 clawhunt2141_test
+# 需要一个可创建数据库的 PostgreSQL 账号；测试库默认 clawhunt_test
 pytest -q
 ```
+
+客户侧前置条件：PostgreSQL 16、可创建数据库与扩展的账号（`CREATE EXTENSION pg_trgm`）、Python 3.11+；若数据库不在默认端口/账号，设置 `DATABASE_URL` 与 `TEST_DATABASE_URL`。本单不涉及向量检索（统一技术约定中的 pgvector）与 Redis，关键词检索使用 `pg_trgm`。
 
 `tests/conftest.py` 会按 `TEST_DATABASE_URL`（缺省 `postgresql+psycopg://postgres:postgres@127.0.0.1:5432/clawhunt_test`）创建测试库、启用 `pg_trgm` 并重建表结构。
 
@@ -165,21 +167,23 @@ pytest -q
 | 测试 | 对应验收 |
 |---|---|
 | `test_six_filters` | 类型、分类、行业、街道、关键词、企业 6 种筛选，含组合筛选 |
-| `test_three_sorts` | latest / hot / match；游客与未认证回退；企业无标签 |
+| `test_multi_select_union` | 分类、行业、街道多选取并集（反例：若误用交集则为空集） |
+| `test_three_sorts` | latest / hot（近 7 天浏览）/ match；游客与未认证回退；企业无标签 |
 | `test_excludes_unpublished_expired_deleted` | 审核中、已下架、已过期、已软删除均不出现；未来到期仍出现 |
 | `test_response_field_whitelist` | 11 键白名单、60 字摘要、整段响应无手机号/邮箱/微信号 |
 | `test_page_size_bounds` | 默认 10、最大 20、越界 422 |
-| `test_cursor_pagination_stable` | latest 与 match 翻页无重复、无遗漏、末页 `next_cursor=null` |
+| `test_cursor_pagination_stable` | latest、match 与游客 match 回退的翻页无重复、无遗漏、末页 `next_cursor=null` |
 | `test_cursor_sort_mismatch` | 换排序使用旧游标返回 400 |
 | `test_parameter_validation` | 关键词长度、标签数量、街道数量、枚举、UUID、limit |
 | `test_keyword_matches_title_and_description` | 关键词分别命中标题与描述 |
+| `test_keyword_wildcards_are_escaped` | `%`/`_` 按字面量处理，不退化为全表匹配 |
 
 ### 验证记录（2026-12-03，本机真实执行）
 
 ```
 $ pytest -q
-.........                                                                [100%]
-9 passed in 0.65s
+...........                                                              [100%]
+11 passed in 0.56s
 ```
 
 ```
@@ -195,11 +199,11 @@ exit code 0
 
 ```
 scenario        P50      P95      P99      max     err      rps
-latest        59.4    150.2    235.6    450.2   0.00%    589.7
-hot           46.5    137.2    233.2    403.5   0.00%    507.6
-keyword       55.0    124.7    218.2    320.5   0.00%    521.9
-match         58.0    261.7    600.4    766.2   0.00%    384.1
-PASS: primary P95 150.17 ms < 300 ms
+latest        54.0    111.6    159.6    299.3   0.00%    608.4
+hot           47.8    125.0    261.2    380.4   0.00%    604.3
+keyword       57.3    125.9    188.1    312.3   0.00%    525.2
+match         60.7    149.7    375.3    752.1   0.00%    381.0
+PASS: primary P95 111.59 ms < 300 ms
 ```
 
 完整方法、无索引基线与 EXPLAIN 计划见 [`docs/bench-report.md`](docs/bench-report.md)，原始输出见 `docs/bench-raw*.json` 与 `docs/explain.txt`。
@@ -207,6 +211,7 @@ PASS: primary P95 150.17 ms < 300 ms
 ## 已知边界
 
 - 资源主表、状态机、前端页面、图片存储/CDN、真实企业认证与 IAM、生产部署不在本单范围。
+- `hot` 读取 `views_7d`（近 7 天浏览数），该字段由资源模块统计任务维护；本单只读，不实现浏览埋点与 7 天窗口计算。
 - 2 个汉字的关键词在 2,000 行数据量下通常由规划器选择顺序扫描（结果正确，`pg_trgm` 收益有限）；更长关键词可命中 GIN 索引。
 - `match` 排序使用相关子查询计算标签重合数，是四个场景中成本最高的；数据量显著增长后建议改为 `LATERAL` 聚合。
 - 压测为同机回环环境，吞吐数字不等于生产容量。

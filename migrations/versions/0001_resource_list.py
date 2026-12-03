@@ -87,6 +87,7 @@ def upgrade() -> None:
         ),
         sa.Column("status", sa.String(length=20), nullable=False, server_default="published"),
         sa.Column("view_count", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("views_7d", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("published_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expire_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
@@ -106,7 +107,7 @@ def upgrade() -> None:
     )
     op.execute(
         "CREATE INDEX ix_resources_visibility_hot ON resources "
-        "(status, expire_at, view_count DESC, id DESC)"
+        "(status, expire_at, views_7d DESC, id DESC)"
     )
     op.execute("CREATE INDEX ix_resources_type_category ON resources (type, category)")
     op.execute("CREATE INDEX ix_resources_publisher ON resources (publisher_id)")

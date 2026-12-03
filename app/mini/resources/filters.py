@@ -68,9 +68,17 @@ def apply_filters(stmt: Select, filters: ResourceFilters) -> Select:
         stmt = stmt.where(Enterprise.street_code.in_(filters.street_codes))
 
     if filters.keyword:
-        pattern = f"%{filters.keyword}%"
+        escaped = (
+            filters.keyword.replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        pattern = f"%{escaped}%"
         stmt = stmt.where(
-            or_(Resource.title.ilike(pattern), Resource.description.ilike(pattern))
+            or_(
+                Resource.title.ilike(pattern, escape="\\"),
+                Resource.description.ilike(pattern, escape="\\"),
+            )
         )
 
     if filters.enterprise_id is not None:

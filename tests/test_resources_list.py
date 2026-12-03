@@ -92,9 +92,9 @@ def test_three_sorts(client, seed):
     resp = client.get("/api/mini/resources", params={"sort": "latest", "limit": 3})
     assert ids(resp) == [rid(1), rid(2), rid(3)]
 
-    # hot: view_count desc
+    # hot: rolling 7-day views desc (r2 has 300 total views but only 10 in 7d)
     resp = client.get("/api/mini/resources", params={"sort": "hot", "limit": 3})
-    assert ids(resp) == [rid(4), rid(2), rid(7)]
+    assert ids(resp) == [rid(4), rid(3), rid(7)]
 
     # match: tag overlap desc, then published_at desc
     headers = {"X-Member-Id": seed["member_headers"]["verified_e3"]}
@@ -142,6 +142,33 @@ def test_excludes_unpublished_expired_deleted(client, seed):
     for hidden in (13, 14, 15, 16):
         assert rid(hidden) not in returned, f"r{hidden} must not be listed"
     assert rid(17) in returned, "resource expiring in the future must be listed"
+
+
+def test_multi_select_union(client, seed):
+    # category union: 资金 = r2/r10, 技术 = r1/r9
+    resp = client.get(
+        "/api/mini/resources",
+        params=[("category", "资金"), ("category", "技术"), ("limit", "20")],
+    )
+    assert set(ids(resp)) == {rid(1), rid(2), rid(9), rid(10)}
+
+    # industry_tags union: 人才 = r1/r5/r12, 政策 = r4/r6
+    resp = client.get(
+        "/api/mini/resources",
+        params=[("industry_tags", "人才"), ("industry_tags", "政策"), ("limit", "20")],
+    )
+    assert set(ids(resp)) == {rid(1), rid(4), rid(5), rid(6), rid(12)}
+
+    # street_codes union: e2 (r2/r10) + e5 (r4/r6/r17)
+    codes = [
+        seed["enterprises"]["e2"].street_code,
+        seed["enterprises"]["e5"].street_code,
+    ]
+    resp = client.get(
+        "/api/mini/resources",
+        params=[("street_codes", code) for code in codes] + [("limit", "20")],
+    )
+    assert set(ids(resp)) == {rid(2), rid(4), rid(6), rid(10), rid(17)}
 
 
 def test_response_field_whitelist(client, seed):
@@ -215,6 +242,19 @@ def test_cursor_pagination_stable(client, seed):
             break
     assert seen == [rid(i) for i in (1, 5, 9, 12, 2, 3, 4, 6, 7, 8, 10, 11, 17)]
 
+    # guest sort=match falls back to latest; the returned cursor must keep working
+    resp = client.get("/api/mini/resources", params={"sort": "match", "limit": 5})
+    payload = resp.json()
+    assert payload["meta"]["sort_applied"] == "latest"
+    cursor = payload["next_cursor"]
+    assert cursor
+    resp = client.get(
+        "/api/mini/resources",
+        params={"sort": "match", "limit": 5, "cursor": cursor},
+    )
+    assert resp.status_code == 200
+    assert ids(resp) == [rid(i) for i in (6, 7, 8, 9, 10)]
+
 
 def test_cursor_sort_mismatch(client):
     resp = client.get("/api/mini/resources", params={"sort": "latest", "limit": 2})
@@ -256,3 +296,13 @@ def test_keyword_matches_title_and_description(client):
 
     resp = client.get("/api/mini/resources", params={"keyword": "嵌入式", "limit": 20})
     assert set(ids(resp)) == {rid(5)}  # description hit
+
+
+def test_keyword_wildcards_are_escaped(client):
+    # "%"/"_" must be treated as literals, not as LIKE wildcards.
+    for keyword in ("%%", "__", "资%"):
+        resp = client.get(
+            "/api/mini/resources", params={"keyword": keyword, "limit": 20}
+        )
+        assert resp.status_code == 200
+        assert resp.json()["items"] == [], keyword

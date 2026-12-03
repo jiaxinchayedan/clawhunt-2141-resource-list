@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03T01:42:52.898488+00:00",
+  "generated_at": "2026-12-03T01:53:49.266999+00:00",
   "base_url": "http://127.0.0.1:8014",
   "warmup": 50,
   "results": [
@@ -11,12 +11,12 @@
       },
       "requests": 1000,
       "concurrency": 50,
-      "p50_ms": 54.18,
-      "p95_ms": 137.37,
-      "p99_ms": 245.2,
-      "max_ms": 322.75,
-      "mean_ms": 65.61,
-      "throughput_rps": 592.45,
+      "p50_ms": 53.21,
+      "p95_ms": 108.31,
+      "p99_ms": 158.82,
+      "max_ms": 233.77,
+      "mean_ms": 55.76,
+      "throughput_rps": 596.06,
       "error_rate": 0.0,
       "status_counts": {
         "200": 1000

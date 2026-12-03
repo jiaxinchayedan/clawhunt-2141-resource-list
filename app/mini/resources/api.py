@@ -88,18 +88,24 @@ def list_resources(
         enterprise_id=enterprise_id,
     )
 
-    decoded = None
-    if cursor:
-        try:
-            decoded = decode_cursor(cursor, sort.value)
-        except CursorError as exc:
-            raise ApiError(400, exc.code, exc.message) from exc
-
     member_tags: list[str] | None = None
     if member is not None and member.verified and member.enterprise_id is not None:
         enterprise = db.get(Enterprise, member.enterprise_id)
         if enterprise is not None:
             member_tags = list(enterprise.industry_tags or [])
+
+    # Guests / unverified members are served as "latest"; a cursor returned by
+    # that fallback must still be accepted when they keep sort=match.
+    cursor_sort = sort.value
+    if sort is SortKey.MATCH and member_tags is None:
+        cursor_sort = SortKey.LATEST.value
+
+    decoded = None
+    if cursor:
+        try:
+            decoded = decode_cursor(cursor, cursor_sort)
+        except CursorError as exc:
+            raise ApiError(400, exc.code, exc.message) from exc
 
     rows, next_cursor, applied_sort = query.list_resources(
         filters=filters,

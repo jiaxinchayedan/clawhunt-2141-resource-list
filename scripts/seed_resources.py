@@ -31,12 +31,12 @@ TAG_POOL = ["技术", "资金", "人才", "场地", "服务", "政策", "渠道"
 TITLE_A = ["工业", "品牌", "园区", "跨境", "智能", "绿色", "数字", "共享"]
 TITLE_B = ["质检", "营销", "办公", "物流", "算力", "申报", "顾问", "招商"]
 STREETS = [
-    ("350203001", "示例软件园"),
-    ("350203002", "示例金融街"),
-    ("350203003", "示例咨询路"),
-    ("350206001", "示例文创街"),
-    ("350211001", "示例智造园"),
-    ("350211002", "示例学村路"),
+    ("990203001", "示例软件园"),
+    ("990203002", "示例金融街"),
+    ("990203003", "示例咨询路"),
+    ("990206001", "示例文创街"),
+    ("990211001", "示例智造园"),
+    ("990211002", "示例学村路"),
 ]
 
 
@@ -130,6 +130,7 @@ def seed(count: int, reset: bool) -> None:
                     publisher_id=enterprises[i % len(enterprises)].id,
                     status=status,
                     view_count=rng.randint(0, 5000),
+                    views_7d=rng.randint(0, 800),
                     # Keep a deterministic order while spreading rows over 60 days.
                     published_at=now - timedelta(minutes=3 * i),
                     expire_at=expire_at,

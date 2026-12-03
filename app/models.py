@@ -107,5 +107,8 @@ class Resource(Base, TimestampMixin):
 
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="published")
     view_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Rolling 7-day view count maintained by the resource module's statistics
+    # job; this endpoint only reads it for the "hot" sort.
+    views_7d: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expire_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
