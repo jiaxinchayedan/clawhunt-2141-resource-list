@@ -15,14 +15,15 @@ MASK = "[已隐藏]"
 
 _PATTERNS = (
     # Mainland mobile, optional +86, separators allowed: 138-0013-8000.
-    re.compile(r"(?<!\d)(?:\+?86[-\s]?)?1[3-9](?:[-\s]?\d){9}(?!\d)"),
+    re.compile(r"(?<!\d)(?:\+?86[-\s._]?)?1[3-9](?:[-\s._]?\d){9}(?!\d)"),
     # Landline with area code.
-    re.compile(r"(?<!\d)0\d{2,3}[-\s]?\d{7,8}(?!\d)"),
+    re.compile(r"(?<!\d)0\d{2,3}[-\s._]?\d{7,8}(?!\d)"),
     # E-mail.
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
     # WeChat / QQ handles.
     re.compile(r"(?:微信|wechat|wx|vx|v信)\s*[:：]?\s*[A-Za-z][-_A-Za-z0-9]{5,19}", re.I),
-    re.compile(r"(?:QQ|扣扣)\s*[:：]?\s*\d{5,12}", re.I),
+    re.compile(r"[Vv]\s*[:：]\s*[A-Za-z][-_A-Za-z0-9]{5,19}"),
+    re.compile(r"(?:QQ|扣扣)\s*[:：]?\s*\d(?:[-\s._]?\d){4,11}", re.I),
     # Bare long digit runs (QQ numbers, unformatted phones, account ids).
     re.compile(r"(?<!\d)\d{5,}(?!\d)"),
 )

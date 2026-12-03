@@ -24,7 +24,7 @@ from sqlalchemy.engine import make_url  # noqa: E402
 
 from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.mini.resources.summary import build_summary  # noqa: E402
+from app.mini.resources.summary import build_summary, scrub_contacts  # noqa: E402
 from app.models import Base, Enterprise, Member, Resource  # noqa: E402
 
 NOW = datetime.now(timezone.utc)
@@ -80,10 +80,12 @@ def _res(n: int, *, type_: str, category: str, title: str, description: str,
         site_id=SITE,
         type=type_,
         category=category,
-        title=title,
+        # The resource module must store contact-free title/tags; the stub
+        # applies the same scrubber on write so filtering and display agree.
+        title=scrub_contacts(title),
         description=description,
         summary_masked=build_summary(description),
-        tags=tags,
+        tags=[scrub_contacts(tag) for tag in tags],
         cover_url=f"https://example.invalid/cover/{n}.jpg",
         publisher_id=publisher.id,
         status=status,

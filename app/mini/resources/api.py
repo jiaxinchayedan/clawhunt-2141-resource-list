@@ -151,7 +151,8 @@ def list_resources(
             type=row.resource.type,
             category=row.resource.category,
             title=scrub_contacts(row.resource.title),
-            summary=row.resource.summary_masked or build_summary(row.resource.description),
+            summary=scrub_contacts(row.resource.summary_masked)[:60]
+            or build_summary(row.resource.description),
             tags=[scrub_contacts(tag) for tag in (row.resource.tags or [])],
             cover_url=row.resource.cover_url,
             publisher=PublisherBrief(

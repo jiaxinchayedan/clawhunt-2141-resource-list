@@ -395,8 +395,16 @@ def test_keyword_matches_title_and_summary(client, seed):
     resp = client.get("/api/mini/resources", params={"keyword": "品牌", "limit": 20})
     assert set(ids(resp)) == {rid(4)}
 
-    # Masked contact details must not be probeable through keyword matching.
-    resp = client.get("/api/mini/resources", params={"keyword": "13800138000", "limit": 20})
+    # Masked contact details must not be probeable through keyword matching,
+    # neither in the summary nor in the title/tags shown as [已隐藏].
+    for probe in ("13800138000", "1234", "12345678", "138"):
+        resp = client.get(
+            "/api/mini/resources", params={"keyword": probe, "limit": 20}
+        )
+        assert resp.json()["items"] == [], probe
+    resp = client.get(
+        "/api/mini/resources", params={"industry_tags": "QQ87654321", "limit": 20}
+    )
     assert resp.json()["items"] == []
 
 
@@ -408,6 +416,10 @@ def test_contact_scrubbing_covers_formatted_numbers_and_qq():
         "微信：abc_12345",
         "a.b@example.com",
         "备用 13900139000",
+        "138.0013.8000",
+        "138_0013_8000",
+        "QQ：123 456 78",
+        "V：abc12345",
     ):
         masked = scrub_contacts(raw)
         assert "[已隐藏]" in masked, raw

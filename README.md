@@ -141,7 +141,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 
 本仓库的 `resources` / `enterprises` / `members` 是桩表，字段契约如下，替换为真实服务时保持同名同义即可：
 
-**resources**：`id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`type`、`category`、`title`、`description`、`summary_masked`（已脱敏的 60 字摘要，资源模块写入）、`tags`(text[])、`cover_url`、`publisher_id`、`status`(`published`/`pending_review`/`offline`)、`view_count`（累计浏览）、`views_7d`（近 7 天浏览，统计任务维护）、`published_at`、`expire_at`。
+**resources**：`id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`type`、`category`、`title`（写入前脱敏）、`description`、`summary_masked`（已脱敏的 60 字摘要，资源模块写入）、`tags`(text[]，写入前脱敏)、`cover_url`、`publisher_id`、`status`(`published`/`pending_review`/`offline`)、`view_count`（累计浏览）、`views_7d`（近 7 天浏览，统计任务维护）、`published_at`、`expire_at`。
 
 **enterprises**：`id`、`org_id`、`site_id`、`short_name`、`logo_url`、`street_code`、`street_name`、`verified`、`industry_tags`(text[])、审计字段。
 
@@ -204,7 +204,7 @@ bash scripts/verify_all.sh
 ```
 $ pytest -q
 ......................                                                   [100%]
-22 passed in 1.03s
+22 passed in 0.83s
 ```
 
 ```
@@ -220,11 +220,11 @@ exit code 0
 
 ```
 scenario        P50      P95      P99      max     err      rps
-latest        54.7     96.2    119.3    155.5   0.00%    706.1
-hot           55.9     80.8    101.8    172.5   0.00%    690.5
-keyword       55.9     83.7     99.9    140.6   0.00%    689.7
-match         60.2    236.0    387.7    564.4   0.00%    423.6
-PASS: all 4 scenario(s) P95 < 300 ms; worst match 236.02 ms
+latest        59.0    116.0    249.7    360.0   0.00%    642.0
+hot           59.0     88.8    105.4    183.9   0.00%    699.9
+keyword       60.9     92.4    113.7    159.3   0.00%    665.4
+match         80.8    181.0    343.8    626.8   0.00%    434.9
+PASS: all 4 scenario(s) P95 < 300 ms; worst match 181.04 ms
 ```
 
 压测的 `match` 场景需要在客户端与服务端使用相同的 `MEMBER_AUTH_SECRET`（脚本据此生成会员签名）。

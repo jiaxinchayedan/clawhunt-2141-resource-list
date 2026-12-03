@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import delete, func, select
 
 from app.db import SessionLocal
-from app.mini.resources.summary import build_summary
+from app.mini.resources.summary import build_summary, scrub_contacts
 from app.mini.resources.visibility import apply_visibility
 from app.models import Enterprise, Member, Resource
 
@@ -125,10 +125,10 @@ def seed(count: int, reset: bool) -> None:
                     site_id=SITE,
                     type="supply" if i % 2 else "demand",
                     category=category,
-                    title=title,
+                    title=scrub_contacts(title),
                     description=description,
                     summary_masked=build_summary(description),
-                    tags=tags,
+                    tags=[scrub_contacts(tag) for tag in tags],
                     cover_url=f"https://example.invalid/cover/{i}.jpg",
                     publisher_id=enterprises[i % len(enterprises)].id,
                     status=status,

@@ -31,14 +31,14 @@
 
 | 场景 | P50 (ms) | P95 (ms) | P99 (ms) | 最大 (ms) | 吞吐 (req/s) | 错误率 |
 |---|---:|---:|---:|---:|---:|---:|
-| latest | 54.7 | **96.2** | 119.3 | 155.5 | 706.1 | 0% |
-| hot（近 7 天浏览） | 55.9 | 80.8 | 101.8 | 172.5 | 690.5 | 0% |
-| keyword | 55.9 | 83.7 | 99.9 | 140.6 | 689.7 | 0% |
-| match | 60.2 | 236.0 | 387.7 | 564.4 | 423.6 | 0% |
+| latest | 59.0 | **116.0** | 249.7 | 360.0 | 642.0 | 0% |
+| hot（近 7 天浏览） | 59.0 | 88.8 | 105.4 | 183.9 | 699.9 | 0% |
+| keyword | 60.9 | 92.4 | 113.7 | 159.3 | 665.4 | 0% |
+| match | 80.8 | 181.0 | 343.8 | 626.8 | 434.9 | 0% |
 
-**结论：四个场景 P95 均低于 300 ms；最差为 match 的 236.0 ms。**
+**结论：四个场景 P95 均低于 300 ms；最差为 match 的 181.0 ms。**
 
-同一配置的先前一轮：latest 125.2 ms、hot 89.1 ms、keyword 93.2 ms、match 220.4 ms。两轮 latest 差异（96.2 vs 125.2 ms）主要来自同机压测的 CPU 竞争；两轮均满足门槛。
+同一配置的先前一轮：latest 121.5 ms、hot 81.3 ms、keyword 100.0 ms、match 177.3 ms。两轮 latest 差异（116.0 vs 121.5 ms）主要来自同机压测的 CPU 竞争；两轮均满足门槛。
 
 ## 无索引基线对比
 
@@ -46,9 +46,9 @@
 
 | 配置 | P50 (ms) | P95 (ms) | P99 (ms) | 吞吐 (req/s) |
 |---|---:|---:|---:|---:|
-| 无业务索引 | 50.7 | 126.4 | 232.2 | 621.3 |
-| 索引齐全（最终轮） | 54.7 | 96.2 | 119.3 | 706.1 |
-| 索引齐全（先前一轮） | 54.1 | 125.2 | 583.5 | 569.0 |
+| 无业务索引 | 57.7 | 117.0 | 178.7 | 606.9 |
+| 索引齐全（最终轮） | 59.0 | 116.0 | 249.7 | 642.0 |
+| 索引齐全（先前一轮） | 59.7 | 121.5 | 171.8 | 606.0 |
 
 **解读：** 2,000 行数据量下，端到端延迟的差异落在同机噪声内，不能据此声称索引把接口提速。索引的作用是让分页在数据量增长后仍按索引顺序取 top-N，而不是对全部可见行排序；EXPLAIN 显示 latest/hot 已走有序索引扫描、没有额外 Sort。
 
@@ -56,11 +56,11 @@
 
 完整输出见 [`explain.txt`](explain.txt)。索引 `ix_resources_visible_latest` / `ix_resources_visible_hot` 为部分索引：
 
-- `latest` 默认计划：`Index Scan using ix_resources_visible_latest on resources`，actual rows=21，无 `Sort`，Execution Time 0.11 ms。
-- `hot` 默认计划：`Index Scan using ix_resources_visible_hot on resources`，无 `Sort`，Execution Time 0.13 ms。
-- `keyword` 默认计划：`Index Scan using ix_resources_visible_latest` + 摘要过滤，Execution Time 0.34 ms。
+- `latest` 默认计划：`Index Scan using ix_resources_visible_latest on resources`，actual rows=21，无 `Sort`，Execution Time 0.10 ms。
+- `hot` 默认计划：`Index Scan using ix_resources_visible_hot on resources`，无 `Sort`，Execution Time 0.15 ms。
+- `keyword` 默认计划：`Index Scan using ix_resources_visible_latest` + 摘要过滤，Execution Time 0.32 ms。
 - 标题关键词 `ILIKE '%资源 0001%'`：默认计划 `Bitmap Index Scan on ix_resources_title_trgm`，命中 1 行，Execution Time 0.30 ms，说明 `pg_trgm` GIN 索引在选择性足够的查询上会被直接选中。
-- `match` 默认计划：`Seq Scan` + `Sort (SubPlan)`，Execution Time 3.96 ms；是四个场景中成本最高的，与 P95 最高的观测一致。
+- `match` 默认计划：`Seq Scan` + `Sort (SubPlan)`，Execution Time 3.58 ms；是四个场景中成本最高的，与 P95 最高的观测一致。
 
 ## 已知边界
 
