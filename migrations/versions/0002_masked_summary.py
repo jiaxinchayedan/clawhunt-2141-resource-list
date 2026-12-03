@@ -49,7 +49,7 @@ def upgrade() -> None:
             {
                 "id": row["id"],
                 "title": scrub_contacts(row["title"]),
-                "summary": build_summary(row["description"]),
+                "summary": build_summary(row["description"]) or "[暂无摘要]",
                 "tags": [scrub_contacts(tag) for tag in (row["tags"] or [])],
             },
         )

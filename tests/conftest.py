@@ -14,6 +14,7 @@ TEST_DATABASE_URL = os.getenv(
     "postgresql+psycopg://postgres:postgres@127.0.0.1:5432/clawhunt_test",
 )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ.setdefault("TEST_DATABASE_URL", TEST_DATABASE_URL)
 os.environ.setdefault("MEMBER_AUTH_SECRET", "test-member-secret")
 
 import psycopg  # noqa: E402

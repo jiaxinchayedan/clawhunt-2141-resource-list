@@ -141,7 +141,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 
 本仓库的 `resources` / `enterprises` / `members` 是桩表，字段契约如下，替换为真实服务时保持同名同义即可：
 
-**resources**：`id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`type`、`category`、`title`（写入前脱敏）、`description`、`summary_masked`（已脱敏的 60 字摘要，资源模块写入）、`tags`(text[]，写入前脱敏)、`cover_url`、`publisher_id`、`status`(`published`/`pending_review`/`offline`)、`view_count`（累计浏览）、`views_7d`（近 7 天浏览，统计任务维护）、`published_at`、`expire_at`。
+**resources**：`id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`type`、`category`、`title`（写入前脱敏）、`description`、`summary_masked`（已脱敏的 60 字摘要，资源模块写入；空描述回填 `[暂无摘要]`）、`tags`(text[]，写入前脱敏)、`cover_url`、`publisher_id`、`status`(`published`/`pending_review`/`offline`)、`view_count`（累计浏览）、`views_7d`（近 7 天浏览，统计任务维护）、`published_at`、`expire_at`。
 
 **enterprises**：`id`、`org_id`、`site_id`、`short_name`、`logo_url`、`street_code`、`street_name`、`verified`、`industry_tags`(text[])、审计字段。
 
@@ -205,7 +205,7 @@ bash scripts/verify_all.sh
 ```
 $ pytest -q
 .......................                                                  [100%]
-23 passed in 2.13s
+23 passed in 1.54s
 ```
 
 ```

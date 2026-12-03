@@ -49,12 +49,15 @@ def test_legacy_0001_upgrade_scrubs_title_tags_and_summary():
                     "旧库",
                 ),
             )
-            conn.execute(
+            insert = (
                 "INSERT INTO resources "
                 "(id, org_id, site_id, type, category, title, description, tags, "
                 " publisher_id, status, view_count, views_7d, published_at, expire_at) "
                 "VALUES (%s,%s,%s,'supply','技术',%s,%s,%s,%s,'published',1,1,now(),"
-                " now() + interval '30 days')",
+                " now() + interval '30 days')"
+            )
+            conn.execute(
+                insert,
                 (
                     "22222222-2222-2222-2222-222222222222",
                     "00000000-0000-0000-0000-000000000001",
@@ -65,17 +68,37 @@ def test_legacy_0001_upgrade_scrubs_title_tags_and_summary():
                     "11111111-1111-1111-1111-111111111111",
                 ),
             )
+            # Empty descriptions are legal in 0001; 0002 must still produce a
+            # non-empty summary so the CHECK constraint does not abort.
+            conn.execute(
+                insert,
+                (
+                    "33333333-3333-3333-3333-333333333333",
+                    "00000000-0000-0000-0000-000000000001",
+                    "00000000-0000-0000-0000-000000000002",
+                    "空描述资源",
+                    "",
+                    ["技术"],
+                    "11111111-1111-1111-1111-111111111111",
+                ),
+            )
 
         command.upgrade(cfg, "head")
 
         with psycopg.connect(target_dsn) as conn:
             title, summary, tags = conn.execute(
-                "SELECT title, summary_masked, tags FROM resources"
+                "SELECT title, summary_masked, tags FROM resources "
+                "WHERE id = '22222222-2222-2222-2222-222222222222'"
             ).fetchone()
+            placeholder = conn.execute(
+                "SELECT summary_masked FROM resources "
+                "WHERE id = '33333333-3333-3333-3333-333333333333'"
+            ).fetchone()[0]
         assert "12345678" not in title and "1234" not in title
         assert "13800138000" not in summary and "138" not in summary
         assert all("87654321" not in tag for tag in tags)
         assert "[已隐藏]" in title and "[已隐藏]" in summary
+        assert placeholder == "[暂无摘要]"
     finally:
         os.environ["DATABASE_URL"] = original
         with psycopg.connect(admin_dsn, autocommit=True) as admin:
