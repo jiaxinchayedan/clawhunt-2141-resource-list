@@ -344,6 +344,29 @@ def test_parameter_validation(client):
         assert resp.status_code == 422, params
         assert resp.json()["error"]["code"] == "VALIDATION_ERROR", params
 
+    # Repeated values are deduplicated, so a long repeated list stays valid and
+    # cannot inflate the SQL IN list.
+    resp = client.get(
+        "/api/mini/resources",
+        params=[("category", "资金")] * 30 + [("limit", "20")],
+    )
+    assert resp.status_code == 200
+    assert set(ids(resp)) == {rid(2), rid(10)}
+
+    resp = client.get(
+        "/api/mini/resources",
+        params=[("industry_tags", "人才")] * 20 + [("limit", "20")],
+    )
+    assert resp.status_code == 200
+    assert set(ids(resp)) == {rid(1), rid(5), rid(12)}
+
+    # Oversized cursors are rejected before decoding.
+    resp = client.get(
+        "/api/mini/resources", params={"cursor": "a" * 2000, "limit": 5}
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "INVALID_CURSOR"
+
 
 def test_keyword_matches_title_and_summary(client):
     resp = client.get("/api/mini/resources", params={"keyword": "基金", "limit": 20})

@@ -71,9 +71,9 @@ uvicorn app.main:app --host 127.0.0.1 --port 8014 --workers 4
 | 参数 | 类型 | 说明 |
 |---|---|---|
 | `type` | `supply` / `demand` | 我有资源 / 我要找资源 |
-| `category` | 可重复 | 8 个枚举：渠道、资金、技术、人才、场地、政策、服务、其他；多选为并集 |
-| `industry_tags` | 可重复，最多 5 个 | 与资源标签有交集即命中 |
-| `street_codes` | 可重复，最多 10 个 | 按发布企业所在街道筛选 |
+| `category` | 可重复，去重后最多 8 个 | 8 个枚举：渠道、资金、技术、人才、场地、政策、服务、其他；多选为并集 |
+| `industry_tags` | 可重复，去重后最多 5 个 | 与资源标签有交集即命中 |
+| `street_codes` | 可重复，去重后最多 10 个 | 按发布企业所在街道筛选 |
 | `keyword` | 字符串，2–30 字 | `ILIKE` 匹配标题或前 60 字摘要（不匹配描述全文；`pg_trgm` GIN 索引） |
 | `enterprise_id` | UUID | 只看某家企业的在架资源 |
 | `sort` | `latest` / `hot` / `match` | `latest` 发布时间倒序；`hot` 近 7 天浏览数（`views_7d`）倒序；`match` 仅已认证会员可用，游客/未认证回退 `latest` |
@@ -203,7 +203,7 @@ bash scripts/verify_all.sh
 ```
 $ pytest -q
 ...........                                                              [100%]
-21 passed in 0.72s
+21 passed in 0.79s
 ```
 
 ```

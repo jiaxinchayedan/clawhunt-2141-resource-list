@@ -84,10 +84,14 @@ def list_resources(
     cursor: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=20)] = 10,
 ) -> ResourceListResponse:
-    categories = category or []
-    tags = [t for t in (industry_tags or []) if t]
-    streets = [s for s in (street_codes or []) if s]
+    # Deduplicate first so repeated values cannot grow the SQL IN list without
+    # bound; then enforce the documented cardinality limits.
+    categories = list(dict.fromkeys(category or []))
+    tags = list(dict.fromkeys(t for t in (industry_tags or []) if t))
+    streets = list(dict.fromkeys(s for s in (street_codes or []) if s))
 
+    if len(categories) > 8:
+        raise ApiError(422, "VALIDATION_ERROR", "category 最多 8 个")
     if len(tags) > 5:
         raise ApiError(422, "VALIDATION_ERROR", "industry_tags 最多 5 个")
     if len(streets) > 10:
@@ -121,6 +125,8 @@ def list_resources(
 
     decoded = None
     if cursor:
+        if len(cursor) > 1024:
+            raise ApiError(400, "INVALID_CURSOR", "游标长度超出限制")
         try:
             decoded = decode_cursor(cursor, cursor_sort)
         except CursorError as exc:
